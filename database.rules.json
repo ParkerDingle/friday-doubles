@@ -1,0 +1,20 @@
+{
+  "rules": {
+    "friday": {
+      ".read": true,
+      ".write": true,
+      "players": {
+        "$id": { ".validate": "newData.child('name').isString() && newData.child('name').val().length > 1 && newData.child('name').val().length < 30" }
+      },
+      "nights": {
+        "$id": { ".validate": "newData.child('date').isString() && newData.child('t').isNumber()" }
+      },
+      "events": {
+        "$night": {
+          "$id": { ".validate": "newData.child('ty').isString() && newData.child('t').isNumber()" }
+        }
+      },
+      "$other": { ".validate": false }
+    }
+  }
+}
