@@ -1,5 +1,4 @@
-/* Shared scores for the hosted version. Paste the web config from Firebase (Project settings, Your apps) here:
-     window.FIREBASE = { apiKey: "...", databaseURL: "https://...firebaseio.com", projectId: "...", appId: "..." };
-   The config isn't a password. Who can read and write is decided by database.rules.json.
-   While this is null, every phone keeps its own practice copy. */
-window.FIREBASE = null;
+/* Shared scores for the hosted version: the address of the club's Firebase Realtime Database.
+   It isn't a password. Who can read and write what is decided by database.rules.json.
+   If this were null, every phone would keep its own practice copy. */
+window.FIREBASE = { databaseURL: "https://friday-doubles-default-rtdb.firebaseio.com", projectId: "friday-doubles" };

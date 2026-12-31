@@ -31,6 +31,9 @@
   }
 
   const script = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
+  // anyone with the link can write to the shared copy, so nothing in it is trusted: odd keys are dropped and nothing can turn into page code
+  const clean = x => typeof x === "string" ? x.replace(/[<>"`]/g, "").slice(0, 300) : Array.isArray(x) ? x.map(clean) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([k]) => /^[\w-]{1,40}$/.test(k)).map(([k, v]) => [k, clean(v)])) : x;
+  const people = x => Object.fromEntries(Object.entries(x).filter(([, p]) => p && typeof p.name === "string" && p.name));
   async function firebase(cfg, cb) {
     await script("vendor/firebase-app-compat.js"); await script("vendor/firebase-database-compat.js");
     const db = root.firebase.initializeApp(cfg).database(), ref = p => db.ref("friday/" + p.replace(/^nights\/([^/]+)\/events\//, "events/$1/"));
@@ -38,9 +41,11 @@
     db.ref(".info/serverTimeOffset").on("value", s => { skew = s.val() || 0; }); let was = false;
     db.ref(".info/connected").on("value", s => { if (s.val()) { was = true; cb.note(""); } else if (was) cb.note("No signal. Scores will send when you're back online."); });
     setTimeout(() => { if (got !== 3) cb.note("Still connecting…"); }, 8000);
-    const take = (k, bit) => s => { D[k] = s.val() || {}; got |= bit; if (k === "nights") { const n = open(D.nights); if ((n && n.id) !== night) { if (off) off(); off = null; night = n && n.id; D.events = {}; if (night) { const id = night, r = ref("events/" + id), f = r.on("value", v => { D.events = { [id]: v.val() || {} }; say(); }, fail); off = () => r.off("value", f); } } } say(); };
+    const take = (k, bit) => s => { D[k] = clean(s.val() || {}); if (k === "players") D[k] = people(D[k]); got |= bit; if (k === "nights") { const n = open(D.nights); if ((n && n.id) !== night) { if (off) off(); off = null; night = n && n.id; D.events = {}; if (night) { const id = night, r = ref("events/" + id), f = r.on("value", v => { D.events = { [id]: clean(v.val() || {}) }; say(); }, fail); off = () => r.off("value", f); } } } say(); };
     ref("players").on("value", take("players", 1), fail); ref("nights").on("value", take("nights", 2), fail);
-    return { kind: "firebase", now: () => Date.now() + skew, put: (p, d) => ref(p).set(d), del: p => ref(p).remove(), clear: () => db.ref("friday").remove(), load: x => db.ref("friday").set({ players: x.players, nights: x.nights, events: x.events }) };
+    return { kind: "firebase", now: () => Date.now() + skew, put: (p, d) => ref(p).set(d), del: p => ref(p).remove(), // real people and finished nights can't be deleted from the site, only the pretend club can
+      clear() { const o = { "events/sampletonight": null }; for (const p in D.players) if (D.players[p].sample) o["players/" + p] = null; for (const n in D.nights) if (n.startsWith("sample")) o["nights/" + n] = null; return db.ref("friday").update(o); },
+      load(x) { const o = {}; for (const k of ["players", "nights", "events"]) for (const i in x[k]) o[k + "/" + i] = x[k][i]; return db.ref("friday").update(o); } };
   }
 
   // picks the right one: Firebase if it's set up, the Claude copy inside the prototype, otherwise this phone

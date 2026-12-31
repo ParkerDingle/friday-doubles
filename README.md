@@ -22,7 +22,7 @@ A phone web app for the Pickleball Club's Friday doubles. Scan the QR code, buil
 | `art.js` | The characters: every hairstyle, hat, suit, pet, dance move and pattern |
 | `closet.js` | The screen where people build their own player |
 | `store.js` | Saves the data: this phone only, or Firebase |
-| `config.js` | Turns shared scores on |
+| `config.js` | The address of the shared scores |
 | `sample.js` | The pretend club for trying it out. Every name is made up. |
 
 There is no build step. Open `index.html` through any web server.
@@ -31,13 +31,16 @@ There is no build step. Open `index.html` through any web server.
 
 Everything someone can wear is a list in `art.js`. Add new items to the end of a list. Saved looks count from the front, so changing the order would change what people are wearing.
 
-## Turning on shared scores
+## Shared scores
 
-Until this is done, every phone keeps its own practice copy.
+Scores live in a Firebase Realtime Database on the free plan, so every phone sees the same thing. `config.js` holds the database's address and `database.rules.json` holds its rules. The rules in the Firebase console are the ones that count, so if you change that file, paste it into the console's **Rules** tab too.
 
-1. In the [Firebase console](https://console.firebase.google.com/), create a project on the free plan and add a **Realtime Database**.
-2. Paste `database.rules.json` into the database's **Rules** tab and publish.
-3. In **Project settings**, add a web app and copy its config into `config.js`.
-4. Commit. The site updates in about a minute.
+There are no sign-ins, so anyone with the link can add a name or enter a score. The rules stop the worst of it:
 
-There are no sign-ins, so anyone with the link can enter or change scores. The officer PIN only hides the officer screen. Store first names and last initials, nothing private.
+- Nobody can delete or rename a player, or delete a score that was sent. Fixing a score adds a correction.
+- Once a night is ended, it can't be changed or deleted.
+- Only the pretend club can be cleared from the site.
+
+To remove a real person or a joke name, delete it under `friday/players` in the Firebase console. The officer PIN only hides the officer screen. Store first names and last initials, nothing private.
+
+To try things out without touching the real club, open **Officers**, then **Testing**, and load the pretend club. Clear it from the same place when you're done.

@@ -2,16 +2,30 @@
   "rules": {
     "friday": {
       ".read": true,
-      ".write": true,
       "players": {
-        "$id": { ".validate": "newData.child('name').isString() && newData.child('name').val().length > 1 && newData.child('name').val().length < 30 && (!newData.child('look').exists() || (newData.child('look').isString() && newData.child('look').val().length < 200))" }
+        "$id": {
+          ".write": "newData.exists() || $id.matches(/^s[0-9][0-9]$/)",
+          ".validate": "$id.matches(/^[a-zA-Z0-9]+$/) && newData.child('name').isString() && newData.child('name').val().length > 1 && newData.child('name').val().length < 30 && ($id.matches(/^s[0-9][0-9]$/) || !data.exists() || newData.child('name').val() === data.child('name').val())",
+          "name": { ".validate": true },
+          "level": { ".validate": "newData.isString() && newData.val().length < 10" },
+          "look": { ".validate": "newData.isString() && newData.val().length < 200" },
+          "sample": { ".validate": "newData.isBoolean() && $id.matches(/^s[0-9][0-9]$/)" },
+          "$other": { ".validate": false }
+        }
       },
       "nights": {
-        "$id": { ".validate": "newData.child('date').isString() && newData.child('t').isNumber()" }
+        "$id": {
+          ".write": "$id.beginsWith('sample') || !data.child('final').exists()",
+          ".validate": "$id.matches(/^[a-zA-Z0-9]+$/) && newData.child('date').isString() && newData.child('date').val().length === 10 && newData.child('t').isNumber() && newData.child('t').val() < now + 600000"
+        }
       },
       "events": {
         "$night": {
-          "$id": { ".validate": "newData.child('ty').isString() && newData.child('t').isNumber()" }
+          ".write": "$night.beginsWith('sample')",
+          "$id": {
+            ".write": "!data.exists() && newData.exists()",
+            ".validate": "newData.child('ty').isString() && newData.child('ty').val().matches(/^(in|out|start|courts|uneven|go|score|fix)$/) && newData.child('t').isNumber() && newData.child('t').val() < now + 600000"
+          }
         }
       },
       "$other": { ".validate": false }
