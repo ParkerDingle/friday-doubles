@@ -314,18 +314,18 @@
   function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); return (h ^ h >>> 15) >>> 0; }
   const encode = c => "c:" + SLOTS.map(([k]) => c[k] | 0).join(".");
   const BLANK = "c:8.12.0.0.4.0.9.0.10.9.10.0.0.0";
-  function choices(code) {                             // a code (or any id) to {skin: 3, hair: 1, ...}, always inside the lists
+  function choices(code, wild) {                             // a code (or any id) to {skin: 3, hair: 1, ...}, always inside the lists
     const s = String(code), out = {};
     if (s.startsWith("c:")) { const v = s.slice(2).split("."); SLOTS.forEach(([k, l], i) => { const n = parseInt(v[i], 10); out[k] = n >= 0 && n < l.length ? n : 0; }); return out; }
     const r = (k, n) => hash(s + "/" + k) % n, odds = (k, pct) => r(k + "?", 100) < pct, len = k => SLOTS.find(x => x[0] === k)[1].length;
-    SLOTS.forEach(([k, l]) => { out[k] = r(k, l.length); }); const col = k => odds(k + "f", 28) ? r(k, 24) : r(k, 12);
+    SLOTS.forEach(([k, l]) => { out[k] = r(k, l.length); }); const col = k => odds(k + "f", wild ? 28 : 8) ? r(k, 24) : r(k, 12);
     for (const k of ["topc", "botc", "hatc", "shoe", "pad", "backc"]) out[k] = col(k);
-    out.skin = odds("alien", 12) ? 9 + r("skin", 8) : r("skin", 8); out.hairc = odds("dye", 30) ? 8 + r("hairc", 10) : r("hairc", 8);
-    const rare = { hat: 62, eyes: 35, beard: 18, mark: 25, back: 30, pal: 35, magic: 25, suit: 16, tool: 55, kicks: 60, look: 55 }; for (const k in rare) if (!odds(k, rare[k])) out[k] = 0;
+    out.skin = odds("alien", wild ? 12 : 4) ? 9 + r("skin", 8) : r("skin", 8); out.hairc = odds("dye", wild ? 30 : 12) ? 8 + r("hairc", 10) : r("hairc", 8);
+    const rare = wild ? { hat: 62, eyes: 35, beard: 18, mark: 25, back: 30, pal: 35, magic: 25, suit: 16, tool: 55, kicks: 60, look: 55 } : { hat: 34, eyes: 14, beard: 12, mark: 0, back: 5, pal: 0, magic: 0, suit: 8, tool: 15, kicks: 25, look: 10 }; for (const k in rare) if (!odds(k, rare[k])) out[k] = 0;
     if (out.botc === out.topc) out.botc = (out.topc + 5) % 12; if (out.hatc === out.topc) out.hatc = (out.topc + 7) % 12;
     return out;
   }
-  const surprise = () => choices("r" + Math.random()), looks = {}, look = code => looks[code] || (looks[code] = choices(code));
+  const surprise = () => choices("r" + Math.random(), true), looks = {}, look = code => looks[code] || (looks[code] = choices(code));
 
   /* ---- putting a person together ---- */
   // pose: f, b, c (cheer), w0, w1 (walking, facing us), x0, x1 (walking away)
