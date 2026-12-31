@@ -10,18 +10,6 @@
   let ball = { a: 0, k: 0, from: 0, to: 0 };
   bg.src = "scene.png";
 
-  /* ---- little top-down people for the map ---- */
-  const MINI = [["..oooooo..", ".ohhhhhho.", "ohhHhhhhho", "ohssssssho", "ossessesso", ".osssssso.", "..otttTo..", ".sottttTs.", "..oppPPo..", "..owoowo.."], ["..oooooo..", ".ohhhhhho.", "ohhHhhhhho", "ohssssssho", "ossessesso", ".osssssso.", "..otttTo..", ".sottttTs.", "..oppPPo..", "..owooo..."], ["..oooooo..", ".ohhhhhho.", "ohhHhhhhho", "ohssssssho", "ossessesso", ".osssssso.", "..otttTo..", ".sottttTs.", "..oppPPo..", "...ooowo.."]];
-  const minis = {};
-  function mini(seed, f) {
-    const k = seed + f; if (minis[k]) return minis[k]; const L = A.look(seed), c = document.createElement("canvas"); c.width = 10; c.height = 11; const x = c.getContext("2d");
-    const hat = L.style === "cap" || L.style === "band", col = { o: "#0b0f2b", h: L.hair[0], H: L.hair[1], s: L.skin[0], e: "#171334", t: L.shirt[0], T: L.shirt[1], p: L.shorts[0], P: L.shorts[1], w: "#fff" };
-    MINI[f].forEach((r, j) => { for (let i = 0; i < 10; i++) { let v = col[r[i]]; if (!v) continue; if (hat && (L.style === "cap" ? j < 3 : j === 2) && "hH".includes(r[i])) v = L.band[0]; x.fillStyle = v; x.fillRect(i, j + 1, 1, 1); } });
-    if (L.style === "bun" || L.style === "curls") { x.fillStyle = "#0b0f2b"; x.fillRect(3, 0, 4, 1); x.fillStyle = L.hair[0]; x.fillRect(4, 0, 2, 2); }
-    if (L.style === "long") { x.fillStyle = L.hair[0]; x.fillRect(0, 5, 1, 2); x.fillRect(9, 5, 1, 2); }
-    return minis[k] = c;
-  }
-
   function size() {
     const w = innerWidth, h = root.innerHeight, d = Math.min(3, devicePixelRatio || 1), room = h - (st && st.room || 250);
     let z = Math.min(w / 125, Math.max(room / 118, 2)); if (w > 700) z = Math.min(4, room / 128);
@@ -93,7 +81,7 @@
   function step(q) { const k = Math.min(1, (t - q.t0) / q.d), e = k < .5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; q.x = q.fx + (q.tx - q.fx) * e; q.y = q.fy + (q.ty - q.fy) * e; return k < 1; }
   function person(p, q, ph) {
     const mv = step(q), x = Math.round(q.x), y = Math.round(q.y), fr = Math.floor(t * 8) % 2;
-    if (st.mode === "map") { g.fillStyle = "#0a174766"; g.fillRect(x - 3, y - 1, 6, 2); g.drawImage(mini(q.look || p, mv ? 1 + fr : 0), x - 5, y - 11 - (mv && fr ? 1 : 0)); return; }
+    if (st.mode === "map") { g.fillStyle = "#0a174766"; g.fillRect(x - 3, y - 1, 6, 2); g.drawImage(A.mini(q.look || p, mv ? 1 + fr : 0), x - 5, y - 11 - (mv && fr ? 1 : 0)); return; }
     const won = st.won && st.won === q.side, lost = st.won && !won, up = q.ty < q.fy - 3; let pose = q.side === "near" ? "b" : "f", dy = 0;
     if (mv) { pose = (up ? "x" : "w") + fr; } else if (won) { pose = "c"; dy = still.matches ? 0 : -Math.abs(Math.round(Math.sin(t * 7 + ph) * 3)); } else if (!still.matches) dy = Math.sin(t * 2.6 + ph * 1.7) > .3 ? -1 : 0;
     if (q.hit && t - q.hit < .22) dy -= 2;
@@ -132,5 +120,5 @@
   }
   let raf = 0; const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
   document.addEventListener("visibilitychange", kick); bg.onload = kick;
-  root.SCENE = { court, maps, party, scale: () => s, mini };
+  root.SCENE = { court, maps, party, scale: () => s };
 })(self);

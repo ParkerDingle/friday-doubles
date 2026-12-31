@@ -4,7 +4,7 @@
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"),E=FD,ls=STORE.ls;
 const WEB=/github\.io$/.test(location.hostname)||location.hostname==="localhost",LINK=WEB?location.origin+location.pathname:"https://claude.ai/artifact/NSBRL4hte2TZxa13XZCGcm";
 const PIN="4444",TABS=["play","courts","ranks","officer"];   // the PIN keeps people out of the officer screen by accident. It isn't real security.
-let D={players:{},nights:{},events:{}},me=ls.get("fd-me"),tab="play",rank="rating",picking=null,view=null,store=null,ready=false,S=null,N=null,SE=null,draft=null,busy=false,allLog=false,typed="",unlocked=false,board=null,travel=0,hold=null,called=null,alive=false,joined=0;
+let D={players:{},nights:{},events:{}},me=ls.get("fd-me"),tab="play",rank="rating",picking=null,view=null,store=null,ready=false,S=null,N=null,SE=null,draft=null,busy=false,allLog=false,typed="",unlocked=false,board=null,travel=0,hold=null,called=null,alive=false,joined=0,added=null;
 let seen=[];try{seen=JSON.parse(ls.get("fd-seen"))||[]}catch{}
 const saw=id=>{seen=[id,...seen.filter(x=>x!==id)].slice(0,12);ls.set("fd-seen",JSON.stringify(seen))};
 
@@ -15,7 +15,8 @@ const ev=o=>store.put("nights/"+N.id+"/events/"+rid(),{...o,t:Math.max(store.now
 let tt;function toast(m){const t=$("toast");t.textContent=m;t.hidden=true;t.offsetWidth;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3200)}
 function note(m,quiet){$("net").classList.toggle("quiet",!!quiet);$("net").hidden=!m;$("net").textContent=m||""}
 function ask(h,m,yes,f){$("ah").textContent=h;$("am").textContent=m;$("ayes").textContent=yes;$("ayes").onclick=()=>{$("ask").close();f()};$("ask").showModal()}
-const nm=p=>D.players[p]?D.players[p].name:"Someone",look=p=>D.players[p]&&D.players[p].look||p,sgn=x=>(Math.round(x)>0?"+":Math.round(x)<0?"\u2212":"")+Math.abs(Math.round(x));
+const nm=p=>D.players[p]?D.players[p].name:"Someone",look=p=>{const x=D.players[p]||{};return x.look||(x.sample&&p!=="s01"?p:ART.BLANK)},   // no look yet: plain gray. The pretend club comes dressed
+  sgn=x=>(Math.round(x)>0?"+":Math.round(x)<0?"\u2212":"")+Math.abs(Math.round(x));
 const cur=s=>s.games.findIndex(g=>g.sa==null),nice=d=>{const[y,m,x]=d.split("-").map(Number);return new Date(y,m-1,x).toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})};
 const today=()=>{const x=new Date();return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
 const by=(a,b)=>nm(a)<nm(b)?-1:1,here=()=>S?Object.keys(S.here):[],playing=()=>S?Object.values(S.courts).filter(Boolean):[],left=s=>s.games.filter(g=>g.sa==null).length;
@@ -202,13 +203,19 @@ let fx=null;
 function openFix(s,g){const x=S.sets[s].games[g];fx={fix:true,s,g,k:E.keyOf(x),a:x.a,b:x.b,win:x.sa>x.sb?"a":"b",pts:Math.min(x.sa,x.sb)};drawFix();$("fixd").showModal()}
 function drawFix(){html($("fixd"),`<h2 id="fh">Fix this score</h2><p class="dim" style="margin:4px 0 12px">Tap who won, then the other team's points.</p><div class="tms">${["a","b"].map(t=>`<button class="tm" id="fx${t}" data-fw="${t}" aria-pressed="${fx.win===t}"><span class="f">${fx[t].map(p=>`<img class="p" src="${ART.face(look(p))}" alt="">`).join("")}</span><span>${pair(fx[t])}</span></button>`).join("")}</div><div class="keys" style="margin:12px 0">${Array.from({length:11},(_,n)=>`<button class="key" id="fp${n}" data-fp="${n}" aria-pressed="${fx.pts===n}">${n}</button>`).join("")}</div><button class="b1" id="fsave" data-fsave>Save 11\u2013${fx.pts}</button><button class="b3" data-close style="width:100%;text-align:center;margin-top:4px">Cancel</button>`)}
 async function checkIn(p,other){
+  const made=/^c:/.test((D.players[p]||{}).look||"")||ls.get("fd-dressed")===p;
   if(N&&!S.here[p]&&!await act(()=>ev({ty:"in",p}),nm(p)+" is checked in"))return;
-  if(!other){me=p;ls.set("fd-me",p);picking=null}$("find").value="";$("find").blur();draw();
+  if(!other){me=p;ls.set("fd-me",p);picking=null}$("find").value="";$("find").blur();draw();if(!made)other?ask(`Make a player for ${nm(p)}?`,"They can change it later from their own phone.","Open the closet",()=>closet(p,true)):closet(p,true);
+}
+// everyone builds their own player. The first time you tap your name, the closet opens by itself
+function closet(p,fresh){
+  const rec=()=>D.players[p]||(added&&added.id===p?added.rec:null);if(!rec())return;if(p===me)ls.set("fd-dressed",p);
+  CLOSET.open({code:look(p),name:rec().name,fresh,leave:go=>ask("Leave without saving?","Your changes won't be kept.","Leave",go),save:code=>act(()=>store.put("players/"+p,{...rec(),look:code}))});
 }
 function openMe(){
   if(!D.players[me])return;
   const my=S?S.log.filter(g=>g.d[me]!=null):[],w=my.filter(g=>g.d[me]>0).length,ch=my.reduce((s,g)=>s+g.d[me],0);
-  html($("me"),`<div class="mee"><img class="p" src="${ART.whole(look(me),"f")}" alt="Your character"><div><h2 id="mh">${esc(nm(me))}</h2><div class="r">${Math.round(rOf(me))}</div><p class="dim">${my.length?`${w} won, ${my.length-w} lost tonight. ${sgn(ch)} so far.`:`Rating after ${nOf(me)} game${nOf(me)===1?"":"s"}.`}</p></div></div><div class="acts"><button class="b2" data-look>Change my look</button>${N?`<button class="b2" data-pick="other">Check in someone else</button>`:""}${S&&S.here[me]?`<button class="b2" data-out="${esc(me)}">I'm leaving for the night</button>`:""}<button class="b2" data-pick="me">I'm not ${esc(nm(me))}</button><button class="b3" data-close style="text-align:center">Close</button></div>`);if(!$("me").open)$("me").showModal();
+  html($("me"),`<div class="mee"><img class="p" src="${ART.whole(look(me),"f")}" alt="Your character"><div><h2 id="mh">${esc(nm(me))}</h2><div class="r">${Math.round(rOf(me))}</div><p class="dim">${my.length?`${w} won, ${my.length-w} lost tonight. ${sgn(ch)} so far.`:`Rating after ${nOf(me)} game${nOf(me)===1?"":"s"}.`}</p></div></div><div class="acts"><button class="b1" data-look>Open my closet</button>${N?`<button class="b2" data-pick="other">Check in someone else</button>`:""}${S&&S.here[me]?`<button class="b2" data-out="${esc(me)}">I'm leaving for the night</button>`:""}<button class="b2" data-pick="me">I'm not ${esc(nm(me))}</button><button class="b3" data-close style="text-align:center">Close</button></div>`);if(!$("me").open)$("me").showModal();
 }
 async function tool(f,msg){busy=true;toast("One second\u2026");draw();await act(f,msg);busy=false;draw()}
 const O={
@@ -224,7 +231,8 @@ const go=t=>{tab=t;picking=null;view=null;draft=null;travel=0;$("panel").hidden=
 document.addEventListener("click",e=>{
   if(e.target.nodeName==="DIALOG"){e.target.close();return}
   const b=e.target.closest("button");if(!b||b.disabled)return;const d=b.dataset,has=k=>k in d;
-  if(has("look")){const p=D.players[me];act(()=>store.put("players/"+me,{...p,look:"L"+rid()})).then(()=>openMe());return}
+  if(b.closest("#closet"))return;
+  if(has("look")){$("me").close();closet(me);return}
   if(b.closest("#me")||has("close"))b.closest("dialog").close();
   if(d.tab){if(d.tab===tab&&tab==="courts"){view=null;draft=null;draw()}else go(d.tab)}
   else if(b.id==="corner"){const k=d.act;if(k==="me")openMe();else if(k==="lock")go("officer");else if(tab==="officer")go("courts");else{view=null;draft=null;draw()}}
@@ -258,7 +266,7 @@ $("ano").onclick=()=>$("ask").close();$("ncancel").onclick=()=>$("newp").close()
 $("addall").onclick=()=>{const l=parseNames();tool(async()=>{for(const name of l)await store.put("players/p"+rid(),{name,level:"some"});$("paste").value="";vPaste()},l.length+" added to the list")};
 $("nform").onsubmit=async e=>{e.preventDefault();const f=$("nfirst").value.trim(),l=$("nlast").value.trim().toUpperCase();if(!f)return;const name=f[0].toUpperCase()+f.slice(1)+" "+l+".";
   if(Object.values(D.players).some(p=>p.name.toLowerCase()===name.toLowerCase())){toast(name+" is already on the list. Use more of your first name.");return}
-  const id="p"+rid();joined=Date.now();if(!await act(()=>store.put("players/"+id,{name,level:document.querySelector("[name=lv]:checked").value})))return;$("newp").close();$("nform").reset();checkIn(id,picking==="other")};
+  const id="p"+rid();rec={name,level:document.querySelector("[name=lv]:checked").value};joined=Date.now();added={id,rec};if(!await act(()=>store.put("players/"+id,rec)))return;$("newp").close();$("nform").reset();checkIn(id,picking==="other")};
 function route(){const h=location.hash.slice(1);if(TABS.includes(h)&&h!==tab)go(h);else draw()}
 addEventListener("hashchange",route);let rz=0;const again=()=>{clearTimeout(rz);rz=setTimeout(()=>ready&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.nodeName))&&draw(),120)};addEventListener("resize",again);addEventListener("orientationchange",again);
 

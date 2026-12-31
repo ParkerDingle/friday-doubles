@@ -1,6 +1,6 @@
 # Friday doubles
 
-A phone web app for the Pickleball Club's Friday doubles. Scan the QR code, tap your name, and it tells you which court you're on.
+A phone web app for the Pickleball Club's Friday doubles. Scan the QR code, build your player in the closet, and it tells you which court you're on.
 
 **Live:** https://parkerdingle.github.io/friday-doubles/
 
@@ -18,12 +18,18 @@ A phone web app for the Pickleball Club's Friday doubles. Scan the QR code, tap 
 | --- | --- |
 | `engine.js` | Courts, groups, moves and ratings. No screen code. |
 | `app.js` | Buttons, lists and words |
-| `scene.js`, `art.js` | The pixel courts and characters |
+| `scene.js` | The pixel courts |
+| `art.js` | The characters: every hairstyle, hat, shirt and color |
+| `closet.js` | The screen where people build their own player |
 | `store.js` | Saves the data: this phone only, or Firebase |
 | `config.js` | Turns shared scores on |
 | `sample.js` | The pretend club for trying it out. Every name is made up. |
 
 There is no build step. Open `index.html` through any web server.
+
+## Adding clothes
+
+Everything someone can wear is a list in `art.js`. Add new items to the end of a list. Saved looks count from the front, so changing the order would change what people are wearing.
 
 ## Turning on shared scores
 
