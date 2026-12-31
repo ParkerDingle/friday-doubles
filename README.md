@@ -18,7 +18,7 @@ A phone web app for the Pickleball Club's Friday doubles. Scan the QR code, buil
 | --- | --- |
 | `engine.js` | Courts, groups, moves and ratings. No screen code. |
 | `app.js` | Buttons, lists and words |
-| `scene.js` | The pixel courts |
+| `people.js` | Animates the players on each screen |
 | `art.js` | The characters: every hairstyle, hat, suit, pet, dance move and pattern |
 | `closet.js` | The screen where people build their own player |
 | `store.js` | Saves the data: this phone only, or Firebase |
