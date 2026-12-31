@@ -70,11 +70,11 @@ function vFloor(any){
     return;
   }
   document.body.classList.remove("onmap");for(let i=2;i<14;i++)H[i].hidden=true;
-  const s=tab==="courts"?S.courts[view]:setOf(me),R=248,base={room:R,look,name:nm,me};let p="",half=false;
+  const s=tab==="courts"?S.courts[view]:setOf(me),R=s?248:176,base={room:R,look,name:nm,me};let p="",half=false;
   if(s){
     const i=cur(s),g=s.games[i],flip=g.a.includes(me),far=flip?"b":"a",near=flip?"a":"b",k=E.keyOf(g);
     if(!draft||draft.s!==s.id||draft.g!==i||draft.k!==k)draft={s:s.id,g:i,k,win:null,pts:null};
-    title(`Court ${s.court}`,`Game ${i+1} of ${s.games.length}, first to 11${g.sit?`. ${g.sit===me?"You sit":esc(first(g.sit))+" sits"}`:""}`,tab==="courts"?"Back":"me");
+    title(`Court ${s.court}`,`Game ${i+1} of ${s.games.length}${g.sit?`<br>${g.sit===me?"You sit":esc(first(g.sit))+" sits"}`:""}`,tab==="courts"?"Back":"me");
     SCENE.court({...base,far:g[far],near:g[near],side:g.sit,won:draft.win?(draft.win===far?"far":"near"):null,ask:!draft.win});half=true;
     [[H[0],far,"far"],[H[1],near,"near"]].forEach(([b,t,c])=>{b.disabled=false;b.dataset.half=t;b.className=c;b.setAttribute("aria-label",`${g[t].map(nm).join(" and ")} won`)});
     p=panelFor(s,g,far,near);
@@ -84,7 +84,7 @@ function vFloor(any){
     else if(!N){title("No games tonight","",  "me");SCENE.court({...base,extra:[me]});p=`<div><h2 class="dim" style="font-size:20px;margin-bottom:14px">Your court shows up here once an officer opens check-in.</h2>${Object.values(D.players).some(x=>x.sample)?`<button class="b1" data-o="sample" ${busy?"disabled":""}>Start a pretend night</button>`:""}</div>`}
     else if(!S.here[me]){title("Ready to play?",`${here().length} here so far`,"me");SCENE.court({...base,extra:[me]});p=`<div><button class="b1" data-in="${esc(me)}" style="min-height:80px;font-size:32px">I'm here</button></div>`}
     else if(!S.started){title("You're in",`${here().length} here so far`,"me");SCENE.court({...base,extra:[me,...here().filter(x=>x!==me)]});p=`<div><h2 class="dim" style="font-size:21px">Hang out. An officer starts the games and this screen gives you a court.</h2></div>`}
-    else if(st){const d=E.directions(S,st),x=d.list.find(z=>z.p===me),g=st.games[st.games.length-1],flip=g.a.includes(me);title(goes(x),`After court ${d.with} finishes`,"me");SCENE.court({...base,rest:true,far:(flip?g.b:g.a).filter(q=>S.here[q]),near:(flip?g.a:g.b).filter(q=>S.here[q])});p=`<div><h2 class="dim" style="font-size:20px;margin-bottom:12px">Grab some water. Court ${d.with} is on its last game.</h2><button class="b1" data-board="${st.id}">See where everyone goes</button></div>`}
+    else if(st){const d=E.directions(S,st),x=d.list.find(z=>z.p===me),g=st.games[st.games.length-1],flip=g.a.includes(me);title(goes(x),"","me");SCENE.court({...base,rest:true,far:(flip?g.b:g.a).filter(q=>S.here[q]),near:(flip?g.a:g.b).filter(q=>S.here[q])});p=`<div><h2 class="dim" style="font-size:20px;margin-bottom:12px">Grab some water. Court ${d.with} is on its last game.</h2><button class="b1" data-board="${st.id}">See where everyone goes</button></div>`}
     else{const q=S.queue.filter(x=>!restOf(x)),i=q.indexOf(me),soon=playing().sort((a,b)=>left(a)-left(b))[0];title(i===0?"You're next":`You're ${nth(i+1)} in line`,"","me");SCENE.court({...base,extra:[me]});p=`<div><h2 class="dim" style="font-size:21px">${soon?`Court ${soon.court} should open first. It has ${left(soon)} game${left(soon)>1?"s":""} left.`:`Waiting for ${Math.max(1,4-q.length)} more people.`}</h2></div>`}
   }
   H[0].hidden=H[1].hidden=!half;html($("panel"),p);
@@ -92,11 +92,11 @@ function vFloor(any){
 const goes=x=>!x?"Hang tight":x.to==="up"?`Move up to court ${x.court}`:x.to==="down"?`Move down to court ${x.court}`:x.to==="stay"?`Stay on court ${x.court}`:"Take a break";
 function games(s){return`<div class="gm">${s.games.map((g,i)=>g.sa!=null?`<button data-fix="${s.id}:${i}" aria-label="Game ${i+1}, ${g.sa} to ${g.sb}. Tap to fix.">${g.sa}\u2013${g.sb}</button>`:`<span class="${i===cur(s)?"now":"nx"}">${i===cur(s)?"Now":"Game "+(i+1)}</span>`).join("")}</div>`}
 function panelFor(s,g,far,near){
-  const d=draft,T=t=>`<button class="tm" id="tm-${t}" data-half="${t}"><span class="f">${g[t].map(p=>`<img class="p" src="${ART.face(look(p))}" alt="">`).join("")}</span><span>${pair(g[t])}</span></button>`;
+  const d=draft,T=t=>`<button class="tm" id="tm-${t}" data-half="${t}" style="--n:${g[t].map(first).join(" and ").length}"><span class="f">${g[t].map(p=>`<img class="p" src="${ART.face(look(p))}" alt="">`).join("")}</span><span>${pair(g[t])}</span></button>`;
   if(!d.win)return`<div><h2>Who won?</h2><div class="tms">${T(far)}${T(near)}</div>${games(s)}</div>`;
   const lose=g[d.win==="a"?"b":"a"];
-  if(d.pts==null)return`<div><h2>What did ${pair(lose)} score?</h2><div class="keys">${Array.from({length:11},(_,n)=>`<button class="key" id="p${n}" data-pts="${n}">${n}</button>`).join("")}<button class="key bk" data-undo>Back</button></div></div>`;
-  return`<div><div class="big"><b>11</b><i></i><span>${d.pts}</span></div><button class="b1" id="save" data-save>${pair(g[d.win])} won. Save it</button><button class="b3" data-undo style="width:100%;text-align:center">Start over</button></div>`;
+  if(d.pts==null)return`<div><h2 style="--n:${lose.map(first).join(" and ").length+16}">What did ${pair(lose)} score?</h2><div class="keys">${Array.from({length:11},(_,n)=>`<button class="key" id="p${n}" data-pts="${n}">${n}</button>`).join("")}<button class="key bk" data-undo>Back</button></div></div>`;
+  return`<div><div class="big"><b>11</b><i></i><span>${d.pts}</span></div><button class="b1" id="save" data-save style="--n:${g[d.win].map(first).join(" and ").length+14}">${pair(g[d.win])} won. Save it</button><button class="b3" data-undo style="width:100%;text-align:center">Start over</button></div>`;
 }
 
 /* ---- the big board ---- */
@@ -201,7 +201,7 @@ function life(wait,sure){
 }
 let fx=null;
 function openFix(s,g){const x=S.sets[s].games[g];fx={fix:true,s,g,k:E.keyOf(x),a:x.a,b:x.b,win:x.sa>x.sb?"a":"b",pts:Math.min(x.sa,x.sb)};drawFix();$("fixd").showModal()}
-function drawFix(){html($("fixd"),`<h2 id="fh">Fix this score</h2><p class="dim" style="margin:4px 0 12px">Tap who won, then the other team's points.</p><div class="tms">${["a","b"].map(t=>`<button class="tm" id="fx${t}" data-fw="${t}" aria-pressed="${fx.win===t}"><span class="f">${fx[t].map(p=>`<img class="p" src="${ART.face(look(p))}" alt="">`).join("")}</span><span>${pair(fx[t])}</span></button>`).join("")}</div><div class="keys" style="margin:12px 0">${Array.from({length:11},(_,n)=>`<button class="key" id="fp${n}" data-fp="${n}" aria-pressed="${fx.pts===n}">${n}</button>`).join("")}</div><button class="b1" id="fsave" data-fsave>Save 11\u2013${fx.pts}</button><button class="b3" data-close style="width:100%;text-align:center;margin-top:4px">Cancel</button>`)}
+function drawFix(){html($("fixd"),`<h2 id="fh">Fix this score</h2><p class="dim" style="margin:4px 0 12px">Tap who won, then the other team's points.</p><div class="tms">${["a","b"].map(t=>`<button class="tm" id="fx${t}" style="--n:${fx[t].map(first).join(" and ").length}" data-fw="${t}" aria-pressed="${fx.win===t}"><span class="f">${fx[t].map(p=>`<img class="p" src="${ART.face(look(p))}" alt="">`).join("")}</span><span>${pair(fx[t])}</span></button>`).join("")}</div><div class="keys" style="margin:12px 0">${Array.from({length:11},(_,n)=>`<button class="key" id="fp${n}" data-fp="${n}" aria-pressed="${fx.pts===n}">${n}</button>`).join("")}</div><button class="b1" id="fsave" data-fsave>Save 11\u2013${fx.pts}</button><button class="b3" data-close style="width:100%;text-align:center;margin-top:4px">Cancel</button>`)}
 async function checkIn(p,other){
   const made=/^c:/.test((D.players[p]||{}).look||"")||ls.get("fd-dressed")===p;
   if(N&&!S.here[p]&&!await act(()=>ev({ty:"in",p}),nm(p)+" is checked in"))return;

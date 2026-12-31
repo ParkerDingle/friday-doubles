@@ -5,7 +5,7 @@
   const BULBS = [[159,124],[168,126],[177,128],[186,129],[195,130],[204,131],[213,131],[222,131],[231,130],[240,128],[249,127],[258,124],[55,109],[64,113],[73,117],[82,119],[91,122],[100,123],[109,124],[118,125],[127,125],[136,125],[145,124],[154,122],[271,123],[280,124],[289,125],[298,125],[307,125],[316,124],[325,122],[334,120],[343,118],[352,115],[361,111],[370,107]];
   const CX = 210, BASE = 264, FENCE = 172, BAN = 139;      // landmarks in scene.png
   const cv = document.getElementById("cv"), g = cv.getContext("2d"), lab = document.getElementById("lab");
-  const bg = new Image(); let s = 3, sd = 6, u = .5, mu = .3, soft = false, W = 0, H = 0, top = 100, topTo = 100, ox = 0, st = null, map = null, ground = null, last = 0, t = 0, shake = 0;
+  const bg = new Image(); let s = 3, sd = 6, u = .5, mu = .3, W = 0, H = 0, top = 100, topTo = 100, ox = 0, st = null, map = null, ground = null, last = 0, t = 0, shake = 0;
   const pos = {}, tags = {}, bits = [];
   let ball = { a: 0, k: 0, from: 0, to: 0 };
   bg.src = "scene.png";
@@ -13,7 +13,7 @@
   function size() {
     const w = innerWidth, h = root.innerHeight, d = Math.min(3, devicePixelRatio || 1), room = h - (st && st.room || 250);
     let z = Math.min(w / 125, Math.max(room / 118, 2)); if (w > 700) z = Math.min(4, room / 128);
-    s = Math.max(1, Math.floor(z * d) / d); W = Math.ceil(w / s); H = Math.ceil(h / s); sd = Math.round(s * d); u = Math.max(1, Math.round(sd * .55)) / sd;   // u: one character pixel, in scene pixels
+    s = Math.max(1, Math.floor(z * d) / d); W = Math.ceil(w / s); H = Math.ceil(h / s); sd = Math.round(s * d); u = 1;   // people have the same size pixels as the court
     if (cv.width !== W * sd || cv.height !== H * sd) { cv.width = W * sd; cv.height = H * sd; ground = null; } cv.style.width = W * s + "px"; cv.style.height = H * s + "px";
     ox = Math.round(CX - W / 2);
     document.documentElement.style.setProperty("--px", s + "px");
@@ -57,13 +57,13 @@
     if (!o.head) {
       (o.far || []).forEach((p, i) => put(p, CX + (i ? 20 : -20), 186, { side: "far" })); (o.near || []).forEach((p, i) => put(p, CX + (i ? 30 : -30), 249, { side: "near" }));
       if (o.side) put(o.side, CX + 53, 222, { side: "sit" });
-      (o.extra || []).slice(0, 12).forEach((p, i) => put(p, CX + [0, -24, 24, -44, 44, -12, 12, -34, 34, 0, -22, 22][i], [246, 249, 249, 246, 246, 228, 228, 226, 226, 186, 187, 187][i], { side: "idle", bare: i > 4 }));
+      (o.extra || []).slice(0, 12).forEach((p, i) => put(p, CX + [0, -29, 29, -54, 54, -15, 15, -42, 42, 0, -24, 24][i], [249, 247, 247, 249, 249, 226, 226, 224, 224, 186, 187, 187][i], { side: "idle", bare: i > 4 }));
     }
-    tagsNow(o); const r = document.documentElement.style; const bt = Math.round((BAN - topTo) * s); r.setProperty("--bt", bt + "px"); document.body.classList.toggle("tight", !o.head && bt < 34); r.setProperty("--bh", Math.round(23 * s) + "px"); hits(o); kick();
+    tagsNow(o); const r = document.documentElement.style; const bt = Math.round((BAN - topTo) * s); r.setProperty("--bt", bt + "px"); document.body.classList.toggle("tight", !o.head && topTo > 134); document.body.classList.toggle("fence", !!o.head); r.setProperty("--bh", Math.round(23 * s) + "px"); hits(o); kick();
   }
   function maps(o) {                                        // {courts:[{state,top,bot,side}], line:[p], name}
-    const fresh = !st || st.mode !== "map" || o.snap; st = { ...o, mode: "map", room: 0 }; document.body.classList.remove("tight"); size(); map = { courts: o.courts, L: layout(o.line.length) }; ground = ground && ground.n === o.line.length ? ground : null; if (!ground) { drawGround(); ground.n = o.line.length; }
-    { const q = Math.max(12, (map.L.r[0].h >> 1) * .52) * 1.02 / 49 * sd, i = Math.round(q); soft = Math.abs(q - i) > .28; mu = Math.min(1, (soft ? q : i) / sd); }   // people on the map: whole device pixels when they fit, smoothed when they do not
+    const fresh = !st || st.mode !== "map" || o.snap; st = { ...o, mode: "map", room: 0 }; document.body.classList.remove("tight", "fence"); size(); map = { courts: o.courts, L: layout(o.line.length) }; ground = ground && ground.n === o.line.length ? ground : null; if (!ground) { drawGround(); ground.n = o.line.length; }
+    mu = Math.max(1, Math.floor(Math.max(12, (map.L.r[0].h >> 1) * .52) * sd / 33 + .3)) / sd;   // on the map everyone is smaller, but still in whole pixels
     for (const p in pos) pos[p].on = false;
     o.courts.forEach((m, i) => { const c = map.L.r[i], put = (p, k, y) => p && want(p, c.x + Math.round(c.w * (k ? .75 : .25)), c.y + y, { snap: fresh, speed: 60, side: "map" }), hf = c.h >> 1, a = Math.max(12, Math.round(hf * .52)); (m.top || []).forEach((p, k) => put(p, k, a)); (m.bot || []).forEach((p, k) => put(p, k, c.h - 8)); if (m.side) want(m.side, c.x + c.w - 6, c.y - 3, { snap: fresh, speed: 60, side: "map", bare: true }); });
     o.line.slice(0, map.L.show).forEach((p, i) => want(p, map.L.x0 + 18 + (i % map.L.per) * 30, map.L.line + 11 + Math.floor(i / map.L.per) * 18, { snap: fresh, speed: 60, side: "map" })); tagsNow(o); hits(o); kick();
@@ -82,15 +82,15 @@
   function step(q) { const k = Math.min(1, (t - q.t0) / q.d), e = k < .5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; q.x = q.fx + (q.tx - q.fx) * e; q.y = q.fy + (q.ty - q.fy) * e; return k < 1; }
   function person(p, q, ph) {
     const mv = step(q), x = Math.round(q.x), y = Math.round(q.y), fr = Math.floor(t * 8) % 2;
-    if (st.mode === "map") { g.fillStyle = "#0a174766"; g.fillRect(x - 3, y - 1, 6, 2); g.imageSmoothingEnabled = soft; const pic = A.sprite(q.look, mv ? "w" + fr : "f"), pal = A.pal(A.look(q.look).pal); if (pal) g.drawImage(pal, x - 26 * mu, y - 66 * mu, 52 * mu, 68 * mu); g.drawImage(pic, x - 26 * mu, y - 66 * mu, 52 * mu, 68 * mu); g.imageSmoothingEnabled = false; return; }
+    if (st.mode === "map") { g.fillStyle = "#0a174766"; g.fillRect(x - 3, y - 1, 6, 2); const pic = A.sprite(q.look, mv ? "w" + fr : "f"), pal = A.pal(A.look(q.look).pal); if (pal) g.drawImage(pal, x - A.CX * mu, y - A.FOOT * mu, A.W * mu, A.H * mu); g.drawImage(pic, x - A.CX * mu, y - A.FOOT * mu, A.W * mu, A.H * mu); return; }
     const code = st.look(p), L = A.look(code), won = st.won && st.won === q.side, lost = st.won && !won, up = q.ty < q.fy - 3, side = q.side === "near" ? "b" : "f"; let pose = side, dy = 0, d = null;
     if (mv) pose = (up ? "x" : "w") + fr; else if (won) d = still.matches ? { pose: "c", x: 0, y: 0, r: 0, sx: 1, k: 1 } : A.dance(L.move, t + ph * .3); else if (!still.matches) dy = Math.sin(t * 2.6 + ph * 1.7) > .3 ? -u : 0;
     if (q.hit && t - q.hit < .22) dy -= 2;
-    const X = x - ox, Y = Math.round(y - top), pal = A.pal(L.pal); g.fillStyle = "#07103455"; g.fillRect(X - 7, Y - 2, 14, 3); g.fillRect(X - 5, Y + 1, 10, 1);
+    const X = x - ox, Y = Math.round(y - top), pal = A.pal(L.pal); g.fillStyle = "#07103455"; g.fillRect(X - 9, Y - 1, 18, 2); g.fillRect(X - 7, Y + 1, 14, 1);
     if (lost) g.globalAlpha = .6; if (L.magic && !still.matches) A.magic(g, L.magic, X, Y, t + ph, u, false);
-    if (pal) g.drawImage(pal, X - 26 * u, Y - 66 * u + (Math.sin(t * 3 + ph) > .5 ? -u : 0), 52 * u, 68 * u);
-    if (d) { g.save(); g.translate(X + d.x * u, Y + d.y * u - 24 * u); g.rotate(d.r * Math.PI / 2); g.scale(d.sx * d.k, d.k); g.drawImage(A.sprite(code, d.pose), -26 * u, -42 * u - (d.k - 1) * 12 * u, 52 * u, 68 * u); g.restore(); }
-    else g.drawImage(A.sprite(code, pose), X - 26 * u, Y - 66 * u + dy, 52 * u, 68 * u);
+    if (pal) g.drawImage(pal, X - A.CX, Y - A.FOOT + (Math.sin(t * 3 + ph) > .5 ? -1 : 0));
+    if (d) { g.save(); g.translate(X + d.x, Y + d.y - 16); g.rotate(d.r * Math.PI / 2); g.scale(d.sx * d.k, d.k); g.drawImage(A.sprite(code, d.pose), -A.CX, 16 - A.FOOT - (d.k - 1) * 8); g.restore(); }
+    else g.drawImage(A.sprite(code, pose), X - A.CX, Y - A.FOOT + dy);
     if (L.magic && !still.matches) A.magic(g, L.magic, X, Y, t + ph, u, true); g.globalAlpha = 1;
   }
   function rally(dt) {                                      // a ball keeps going back and forth while the game is on

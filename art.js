@@ -2,7 +2,9 @@
    The app never picks for anyone: until someone visits the closet they are a plain gray figure.
    To add something new, put it at the END of its list. Saved codes count from the front. */
 (function (root) {
-  const W = 52, H = 68, OUT = "#0b0f2b";                 // feet stand on row 66, the middle is x = 25.5, hats have room above row 18
+  const W = 52, H = 68, OUT = "#0b0f2b";                 // parts are measured on this grid: feet on row 66, the middle at x = 25.5, room for hats above row 18
+  const SC = 2 / 3, PW = 36, PH = 46, CX = 18, FOOT = 44;   // and drawn on this chunkier one, so people have the same size pixels as the court
+  const toX = x => (x - 26) * SC + CX, toY = y => (y - 66) * SC + FOOT, atX = X => (X + .5 - CX) / SC + 25.5, atY = Y => (Y + .5 - FOOT) / SC + 65.5;
 
   /* ---- color ---- */
   const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), mixed = {};
@@ -30,7 +32,7 @@
     ["Rainbow", (x, y) => BOW[(x / 4 | 0) % 6]], ["Fire", (x, y, u, v) => v < .3 ? "#ffe66b" : v < .6 ? "#ff9d3b" : "#e8442f"], ["Cotton candy", (x, y, u) => u < .5 ? "#f59ac4" : "#7cc4f5"], ["Mermaid", (x, y, u, v) => v < .35 ? "#58d6c0" : v < .7 ? "#4a90e6" : "#9a5fe0"], ["Skunk", (x) => x > 22 && x < 29 ? "#f4f6ff" : "#26263c"], ["Toxic", (x, y) => rnd(x, y) > .9 ? "#f6ff8a" : "#8be03a"]];
   const SKIN = [["Porcelain", "#ffe0c8"], ["Peach", "#ffcda4"], ["Honey", "#efb98a"], ["Tan", "#d99a68"], ["Bronze", "#b97a48"], ["Brown", "#935a36"], ["Deep brown", "#6f4128"], ["Ebony", "#52301f"], ["Stone", "#a9b1c8"],
     ["Alien", "#86cf5a"], ["Frost", "#7cc8f2"], ["Grape", "#a886e8"], ["Bubblegum", "#f79ac0"], ["Lava", (x, y) => blob(x, y, 3) > .6 ? "#ff8a3b" : "#4a2430"], ["Golden", FAB["Solid gold"]], ["Robot", (x, y) => x % 7 === 3 && y % 7 === 3 ? "#5d6884" : "#b7c2d8"], ["Ghost", "#eaf3ff"]];
-  const matOf = c => typeof c === "function" ? wrap(c) : FAB[c] ? wrap(FAB[c]) : M3(c), wrap = f => (x, y, k, u, v) => { const c = f(x, y, u, v); return k === 1 ? mix(c, "#0a1040", .28) : c; };
+  const matOf = c => typeof c === "function" ? wrap(c) : FAB[c] ? wrap(FAB[c]) : M3(c), wrap = f => (x, y, k, u, v, X, Y) => { const c = Object.values(FAB).includes(f) ? f(X, Y, u, v) : f(Math.round(x), Math.round(y), u, v); return k === 1 ? mix(c, "#0a1040", .28) : c; };
   const swatch = c => { const v = c[1], f = typeof v === "function" ? v : FAB[v]; return f || (() => v); };
 
   /* ---- shapes: each one answers "is this pixel inside?" and knows its own box, so only that box is checked ---- */
@@ -42,25 +44,28 @@
   const un = (...m) => { const q = m.map(B), f = (x, y) => { for (let i = 0; i < m.length; i++) { const b = q[i]; if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && m[i](x, y)) return true; } return false; }; f.b = [Math.min(...q.map(b => b[0])), Math.min(...q.map(b => b[1])), Math.max(...q.map(b => b[2])), Math.max(...q.map(b => b[3]))]; return f; };
   const cut = (a, ...m) => { const f = (x, y) => a(x, y) && !m.some(g => g(x, y)); f.b = B(a); return f; }, both = (a, b) => { const p = B(a), q = B(b), f = (x, y) => a(x, y) && b(x, y); f.b = [Math.max(p[0], q[0]), Math.max(p[1], q[1]), Math.min(p[2], q[2]), Math.min(p[3], q[3])]; return f; };
   const mir = m => { const b = B(m), f = (x, y) => m(51 - x, y); f.b = [51 - b[2], b[1], 51 - b[0], b[3]]; return f; }, two = m => un(m, mir(m));
-  const bm = (X, Y, rows, ch = "#") => box((x, y) => { const r = rows[y - Y]; return !!r && r[x - X] === ch; }, X, Y, X + rows[0].length, Y + rows.length);
+  const bm = (cx, cy, rows, ch = "#") => { const X = Math.round(toX(cx + .5) - rows[0].length / 2), Y = Math.round(toY(cy + .5) - rows.length / 2), f = (x, y) => { const r = rows[y - Y]; return !!r && r[x - X] === ch; }; f.px = [X, Y, X + rows[0].length - 1, Y + rows.length - 1]; return f; };
   const over = v => box((x, y) => y <= v, 0, 0, W, v), under = v => box((x, y) => y >= v, 0, v, W, H);
 
   /* ---- the painter: every part gets its own outline and shading ---- */
   function painter() {
-    const C = new Array(W * H).fill(null), O = new Array(W * H).fill(""); let own = "";
+    const C = new Array(PW * PH).fill(null), O = new Array(PW * PH).fill(""); let own = "";
     const part = (m, mat, o = {}) => {
-      const K = new Uint8Array(W * H), on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && K[y * W + x]; let x0 = W, x1 = 0, y0 = H, y1 = 0; const cells = [];
-      const [bx0, by0, bx1, by1] = B(m); for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) if (m(x, y)) { K[y * W + x] = 1; cells.push(x, y); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-      if (!cells.length) return; const fn = typeof mat === "function", ink = o.ink || (fn ? "#1b1d3f" : mix(mat[1] || mat[0], OUT, .6)), w = x1 - x0 + 1, h = y1 - y0 + 1, sw = o.flat ? 0 : w > 15 ? 3 : w > 6 ? 2 : w > 3 ? 1 : 0, sh = o.flat ? 0 : h > 13 ? 2 : h > 4 ? 1 : 0;
-      if (o.line !== false) for (let i = 0; i < cells.length; i += 2) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = cells[i] + a, y = cells[i + 1] + b; if (x < 0 || y < 0 || x >= W || y >= H || K[y * W + x]) continue; const n = y * W + x; C[n] = C[n] ? ink : OUT; O[n] = own; }
+      const K = new Uint8Array(PW * PH), cells = [], q = m.px || B(m).map((v, i) => m.px ? v : i % 2 ? toY(v + (i > 1 ? 1 : 0)) : toX(v + (i > 1 ? 1 : 0))), a0 = Math.max(0, Math.floor(q[0])), b0 = Math.max(0, Math.floor(q[1])), a1 = Math.min(PW - 1, Math.ceil(q[2])), b1 = Math.min(PH - 1, Math.ceil(q[3])); let x0 = PW, x1 = 0, y0 = PH, y1 = 0;
+      for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) {
+        let on; if (m.px) on = m(x, y); else { const X = atX(x), Y = atY(y); on = m(X - .38, Y - .38) + m(X + .38, Y - .38) + m(X - .38, Y + .38) + m(X + .38, Y + .38) > 1; }
+        if (on) { K[y * PW + x] = 1; cells.push(x, y); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      if (!cells.length) return; const fn = typeof mat === "function", ink = o.ink || OUT, w = x1 - x0 + 1, sw = o.flat ? 0 : w > 11 ? 2 : w > 3 ? 1 : 0, off = (x, y) => x >= PW || !K[y * PW + x];
+      if (o.line !== false) for (let i = 0; i < cells.length; i += 2) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = cells[i] + a, y = cells[i + 1] + b; if (x < 0 || y < 0 || x >= PW || y >= PH || K[y * PW + x]) continue; const n = y * PW + x; C[n] = C[n] ? ink : OUT; O[n] = own; }
       for (let i = 0; i < cells.length; i += 2) {
-        const x = cells[i], y = cells[i + 1]; let k = 0; for (let a = 1; a <= sw; a++) if (!on(x + a, y)) k = 1; for (let a = 1; a <= sh; a++) if (!on(x, y + a)) k = 1;
-        if (!k && !o.flat && w > 8 && h > 6 && on(x - 1, y) && on(x, y - 1) && (!on(x - 2, y - 1) || !on(x - 1, y - 2)) && x < x0 + w * .45 && y < y0 + h * .4) k = 2;
-        C[y * W + x] = fn ? mat(x, y, k, (x - x0) / Math.max(1, w - 1), (y - y0) / Math.max(1, h - 1)) : mat[k] || mat[0]; O[y * W + x] = own;
+        const x = cells[i], y = cells[i + 1]; let k = 0; for (let a = 1; a <= sw; a++) if (off(x + a, y)) k = 1;
+        C[y * PW + x] = fn ? mat(atX(x), atY(y), k, (x - x0) / Math.max(1, w - 1), (y - y0) / Math.max(1, y1 - y0), x, y) : mat[k] || mat[0]; O[y * PW + x] = own;
       }
     };
-    const dot = (c, ...r) => r.forEach(([x, y, w = 1, h = 1]) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (i >= 0 && j >= 0 && i < W && j < H) { const n = j * W + i; if (c.length > 7) { if (C[n]) C[n] = mix(C[n], c.slice(0, 7), parseInt(c.slice(7), 16) / 255); continue; } C[n] = c; O[n] = own; } });
-    const art = (X, Y, rows, pal) => rows.forEach((r, j) => [...r].forEach((ch, i) => { if (pal[ch]) dot(pal[ch], [X + i, Y + j]); }));
+    const put = (c, x, y) => { if (x < 0 || y < 0 || x >= PW || y >= PH) return; const n = y * PW + x; if (c.length > 7) { if (C[n]) C[n] = mix(C[n], c.slice(0, 7), parseInt(c.slice(7), 16) / 255); return; } C[n] = c; O[n] = own; };
+    const dot = (c, ...r) => { if (/^#ffffff..$/.test(c)) return; r.forEach(([x, y, w = 1, h = 1]) => { const a = Math.round(toX(x)), b = Math.round(toY(y)), e = Math.max(a + 1, Math.round(toX(x + w))), f = Math.max(b + 1, Math.round(toY(y + h))); for (let j = b; j < f; j++) for (let i = a; i < e; i++) put(c, i, j); }); };   // no glints: flat color only
+    const art = (cx, cy, rows, pal) => { const X = Math.round(toX(cx + .5) - rows[0].length / 2), Y = Math.round(toY(cy + .5) - rows.length / 2); rows.forEach((r, j) => [...r].forEach((ch, i) => { if (pal[ch]) put(pal[ch], X + i, Y + j); })); };
     return { C, O, part, dot, art, own: k => { own = k; } };
   }
 
@@ -134,8 +139,8 @@
 
   /* ---- clothes ---- */
   const T = rr(17, 38, 18, 16, 4), TW = rr(16, 38, 20, 17, 4);
-  const HEART = ["##.##", "#####", "#####", ".###.", "..#.."], STAR = ["...#...", "...#...", "#######", ".#####.", "..###..", ".##.##.", ".#...#."];
-  const TEXT = ["##..#.#..#.#.#", "#.#.#.##.#.#.#", "#.#.#.#.##.##.", "#.#.#.#..#.#.#", "##..#.#..#.#.#"];
+  const HEART = [".#.#.", "#####", ".###.", "..#.."], STAR = ["..#..", "#####", ".###.", ".#.#."];
+  const TEXT = ["###.#.#.###", "#.#.#.#..#.", "#.#.#.#..#.", "###.###..#."];
   // sleeve: 0 none, 1 short, 2 long. d paints details on top of the shirt
   const TOPS = [
     ["Tee", 1], ["Tank top", 0], ["Long sleeve", 2],
@@ -143,19 +148,19 @@
     ["Baseball tee", 2, (p, m, a, F) => { if (F) p.dot(a[0], [25, 40, 1, 1], [25, 43, 1, 1], [25, 46, 1, 1]); }, "alt"],
     ["Polo", 1, (p, m, a, F) => { p.part(pg([20, 37], [31, 37], [30, 41], [21, 41]), a, { flat: 1 }); if (F) p.dot(a[1], [25, 41, 2, 5]); }],
     ["Hoodie", 2, (p, m, a, F) => { if (F) { p.part(pg([18, 37], [33, 37], [30, 43], [21, 43]), m); p.dot("#ffffff", [22, 42, 1, 5], [28, 42, 1, 5]); p.part(pg([20, 48], [31, 48], [33, 53], [18, 53]), m); } else p.part(rr(18, 37, 15, 9, 5), m); }],
-    ["Heart", 1, (p, m, a, F) => F && p.part(bm(23, 42, HEART), M3("#ff5c7a"), { flat: 1, ink: "#ffffff" })],
+    ["Heart", 1, (p, m, a, F) => F && p.part(bm(25.5, 45, HEART), M3("#ff5c7a"), { flat: 1, line: false })],
     ["Pickleball", 1, (p, m, a, F) => { if (F) { p.part(el(25.5, 45.5, 5, 5), M3("#e9f86a")); p.dot("#8fa02c", [23, 43, 2, 2], [27, 43, 2, 2], [25, 46, 2, 2], [22, 47, 1, 1], [29, 47, 1, 1]); } }],
-    ["Hawaiian", 1, (p, m, a, F) => { [[18, 41, "#ff7aa8"], [29, 40, "#ffe66b"], [23, 47, "#ffe66b"], [30, 48, "#ff7aa8"], [18, 50, "#ffffff"], [25, 42, "#ffffff"]].forEach(([x, y, c]) => p.art(x, y, [".c.", "cyc", ".c."], { c, y: "#ff9d3b" })); if (F) { p.dot(OUT, [25, 39, 1, 15]); p.part(two(pg([20, 37], [25, 37], [24, 42])), m, { flat: 1 }); } }],
-    ["Varsity jacket", 2, (p, m, a, F) => { p.dot("#f2c14e", [18, 52, 16, 1]); if (F) { p.dot(OUT, [25, 38, 1, 16]); p.dot("#ffffff", [20, 42, 3, 1], [20, 43, 1, 4], [20, 46, 3, 1], [22, 44, 1, 2]); p.dot("#f2c14e", [27, 43, 1, 1], [27, 46, 1, 1], [27, 49, 1, 1]); } else p.part(bm(22, 42, STAR), M3("#f2c14e"), { flat: 1 }); }, "white"],
-    ["Jersey 11", 1, (p, m, a) => { p.dot(a[0], [17, 40, 1, 13], [33, 40, 1, 13]); for (const x of [21, 27]) p.dot(a[0], [x + 1, 42, 2, 9], [x, 43, 1, 1]); }],
+    ["Hawaiian", 1, (p, m, a, F) => { [[18, 41, "#ff7aa8"], [29, 40, "#ffe66b"], [23, 47, "#ffe66b"], [30, 48, "#ff7aa8"], [18, 50, "#ffffff"], [25, 42, "#ffffff"]].forEach(([x, y, c]) => p.art(x + 1, y + 1, ["cc", "cc"], { c })); if (F) { p.dot(OUT, [25, 39, 1, 15]); p.part(two(pg([20, 37], [25, 37], [24, 42])), m, { flat: 1 }); } }],
+    ["Varsity jacket", 2, (p, m, a, F) => { p.dot("#f2c14e", [18, 52, 16, 1]); if (F) { p.dot(OUT, [25, 38, 1, 16]); p.art(21, 44, ["##", "#.", "##"], { "#": "#ffffff" }); p.dot("#f2c14e", [28, 43, 1, 1], [28, 47, 1, 1]); } else p.part(bm(25.5, 46, STAR), M3("#f2c14e"), { flat: 1, line: false }); }, "white"],
+    ["Jersey 11", 1, (p, m, a) => { p.dot(a[0], [17, 40, 1, 13], [33, 40, 1, 13]); p.art(25.5, 46, [".#..#", "##.##", ".#..#", ".#..#", ".#..#"], { "#": a[0] }); }],
     ["Overshirt", 2, (p, m, a, F) => { if (F) { p.part(pg([22, 37], [30, 37], [29, 54], [23, 54]), SNOW); p.dot("#b7c2e6", [25, 41, 1, 12]); } p.dot("#ffffff66", [18, 44, 3, 1], [31, 44, 3, 1]); }],
     ["Puffer vest", 0, (p, m, a, F) => { for (const y of [38, 42, 46, 50]) p.part(rr(15, y, 22, 4, 2), m); if (F) p.dot(OUT, [25, 38, 1, 16]); }, "tee"],
     ["Smiley", 1, (p, m, a, F) => { if (F) { p.part(el(25.5, 45.5, 5, 5), M3("#ffd93b")); p.dot(OUT, [23, 43, 1, 2], [27, 43, 1, 2], [22, 47, 1, 1], [28, 47, 1, 1], [23, 48, 5, 1]); } }],
     ["Lightning", 1, (p, m, a, F) => p.part(pg([27, 39], [21, 47], [25, 47], [23, 53], [31, 44], [27, 44], [30, 39]), M3("#ffe66b"))],
     ["Peach", 1, (p, m, a, F) => { if (F) { p.part(un(el(23.5, 46.5, 3.6, 4.4), el(27.5, 46.5, 3.6, 4.4)), M3("#ff9d6b")); p.dot("#d9603f", [25, 44, 1, 5]); p.part(pg([26, 42], [31, 39], [31, 43]), LEAF, { flat: 1 }); } }],
-    ["DINK tee", 1, (p, m, a) => p.art(19, 43, TEXT, { "#": a[0] })],
-    ["Leather jacket", 2, (p, m, a, F) => { if (F) { p.part(pg([21, 37], [30, 37], [26, 47]), SNOW); p.part(two(pg([17, 38], [22, 38], [25, 46], [19, 44])), m); p.dot("#cfd6ea", [26, 47, 1, 7], [19, 48, 3, 1], [30, 48, 3, 1]); } else p.art(20, 41, ["#..#..#..#.", ".#.#..#.#..", "..######...", "...####....", "....##....."], { "#": "#f59a45" }); }],
-    ["Ugly sweater", 2, (p, m, a) => { for (const y of [39, 51]) p.art(17, y, ["#.#.#.#.#.#.#.#.#.", ".#.#.#.#.#.#.#.#.#"], { "#": a[0] }); p.part(pg([25.5, 41], [30, 49], [21, 49]), LEAF, { flat: 1 }); p.dot("#ffe66b", [25, 41, 2, 1]); p.dot("#ff5c6c", [24, 46], [27, 47], [25, 44]); p.dot("#ffffff", [19, 44], [32, 43], [18, 47], [32, 48]); }],
+    ["OUT! tee", 1, (p, m, a) => p.art(25.5, 45, TEXT, { "#": a[0] }), "late"],
+    ["Leather jacket", 2, (p, m, a, F) => { if (F) { p.part(pg([21, 37], [30, 37], [26, 47]), SNOW); p.part(two(pg([17, 38], [22, 38], [25, 46], [19, 44])), m); p.dot("#cfd6ea", [26, 47, 1, 7], [19, 48, 3, 1], [30, 48, 3, 1]); } else p.art(25.5, 45, ["#..#..#", ".#.#.#.", "..###..", "...#..."], { "#": "#f59a45" }); }],
+    ["Ugly sweater", 2, (p, m, a) => { for (const y of [39, 52]) p.art(25.5, y, ["#.#.#.#.#."], { "#": a[0] }); p.part(pg([25.5, 41], [30, 49], [21, 49]), LEAF, { flat: 1 }); p.dot("#ffe66b", [25, 41, 2, 1]); p.dot("#ff5c6c", [24, 46], [27, 47], [25, 44]); p.dot("#ffffff", [19, 44], [32, 43], [18, 47], [32, 48]); }],
     ["Crop top", 1, null, "crop"]
   ];
   // len: how far down the leg it goes, 0 to 11. d paints details
@@ -165,7 +170,7 @@
     ["Ripped jeans", 11, (p, m, L) => { p.dot(L[0], [19, 55, 4, 1], [20, 58, 4, 1], [28, 57, 4, 1]); p.dot("#ffffff88", [19, 56, 4, 1], [28, 58, 4, 1]); }],
     ["Track pants", 11, (p) => p.dot("#ffffff", [17, 53, 1, 8], [19, 53, 1, 8], [32, 53, 1, 8], [34, 53, 1, 8])],
     ["Bell bottoms", 11, (p, m) => p.part(two(pg([18, 55], [24, 55], [25, 63], [14, 63])), m)],
-    ["Heart boxers", 5, p => { for (const [x, y] of [[18, 53], [22, 56], [28, 53], [32, 56]]) p.art(x, y, ["#.#", "###", ".#."], { "#": "#ff5c7a" }); }],
+    ["Heart boxers", 5, p => { for (const [x, y] of [[18, 53], [22, 56], [28, 53], [32, 56]]) p.dot("#ff5c7a", [x, y, 2, 2]); }],
     ["Cargo shorts", 8, (p, m) => p.part(two(rr(14, 55, 5, 5, 1)), m)]
   ];
   // shoes, drawn once per foot. x is the left edge of the foot, y its sole, s is -1 for the left foot
@@ -173,7 +178,7 @@
     ["Sneakers", (p, m, x, y, s) => { p.part(rr(x, y - 5, 10, 5, 2), m); p.part(rr(x, y - 1, 10, 2), SNOW, { flat: 1 }); p.dot("#ffffff", [x + 3, y - 4, 3, 1]); }],
     ["High tops", (p, m, x, y, s) => { p.part(un(rr(x + (s < 0 ? 1 : 1), y - 10, 8, 9, 1), rr(x, y - 5, 10, 5, 2)), m); p.part(rr(x, y - 1, 10, 2), SNOW, { flat: 1 }); p.dot("#ffffff", [x + 3, y - 8, 4, 1], [x + 3, y - 6, 4, 1], [x + 3, y - 4, 4, 1]); }],
     ["Clogs", (p, m, x, y) => { p.part(rr(x - 1, y - 6, 12, 7, 3), m); p.dot(OUT + "99", [x + 2, y - 4], [x + 5, y - 4], [x + 8, y - 4], [x + 3, y - 2], [x + 6, y - 2]); }],
-    ["Cowboy boots", (p, m, x, y, s) => { p.part(un(rr(x + 1, y - 13, 8, 12, 1), rr(x, y - 5, 10, 5, 2)), m); p.part(rr(x, y - 1, 10, 2), M3("#5b3a2c"), { flat: 1 }); p.art(x + 3, y - 11, ["#.#.", ".#..", "#.#."], { "#": "#ffe66b" }); }],
+    ["Cowboy boots", (p, m, x, y, s) => { p.part(un(rr(x + 1, y - 13, 8, 12, 1), rr(x, y - 5, 10, 5, 2)), m); p.part(rr(x, y - 1, 10, 2), M3("#5b3a2c"), { flat: 1 }); p.dot("#ffe66b", [x + 4, y - 10, 2, 4]); }],
     ["Rain boots", (p, m, x, y) => { p.part(un(rr(x, y - 12, 9, 11, 2), rr(x - 1, y - 6, 12, 7, 3)), m); p.dot("#ffffff88", [x + 1, y - 10, 1, 5]); }],
     ["Socks and slides", (p, m, x, y) => { p.part(rr(x + 1, y - 9, 8, 9, 2), SNOW); p.dot("#dd4b4b", [x + 2, y - 8, 6, 1]); p.part(rr(x - 1, y - 5, 12, 3, 1), m); p.part(rr(x - 1, y - 1, 12, 2), m, { flat: 1 }); }],
     ["Bunny slippers", (p, m, x, y) => { p.part(un(el(x + 2.5, y - 8, 1.6, 4), el(x + 7, y - 8, 1.6, 4)), PINK); p.part(rr(x - 1, y - 6, 12, 7, 3), m); p.dot(OUT, [x + 2, y - 4], [x + 7, y - 4]); p.dot("#ff7aa8", [x + 4, y - 3, 2, 1]); }],
@@ -206,7 +211,7 @@
   const FLAP = pg([15, 40], [36, 40], [44, 63], [36, 61], [30, 64], [22, 61], [15, 64], [7, 62]);
   const BACK = [
     ["Nothing", null],
-    ["Cape", (p, m, F) => { p.part(FLAP, m); if (!F) p.part(bm(22, 46, STAR), M3("#ffe66b"), { flat: 1 }); }, (p, m) => { p.part(un(rr(16, 37, 19, 3, 1)), m); p.dot("#ffe66b", [24, 38, 3, 3]); }],
+    ["Cape", (p, m, F) => { p.part(FLAP, m); if (!F) p.part(bm(25.5, 50, STAR), M3("#ffe66b"), { flat: 1, line: false }); }, (p, m) => { p.part(un(rr(16, 37, 19, 3, 1)), m); p.dot("#ffe66b", [24, 38, 3, 3]); }],
     ["Angel wings", p => p.part(two(un(el(11, 38, 8, 5), el(6, 43, 6, 6), el(8, 49, 5, 6), el(12, 46, 6, 6))), SNOW), null, 1],
     ["Bat wings", (p, m) => p.part(two(pg([20, 42], [13, 32], [1, 28], [4, 38], [0, 46], [7, 45], [9, 53], [13, 48], [20, 52])), m)],
     ["Butterfly wings", (p, m) => { p.part(two(un(el(9, 36, 8.5, 9), el(11, 50, 7, 7))), m); p.dot("#ffffffaa", [5, 33, 4, 4], [43, 33, 4, 4], [9, 50, 3, 3], [40, 50, 3, 3]); }],
@@ -247,12 +252,12 @@
     ["Big eyes", p => eyes(p, x => { p.part(el(x + 1, 30, 3.4, 4), SNOW, { flat: 1, ink: OUT }); p.dot(OUT, [x, 29, 3, 4]); p.dot("#ffffff", [x, 29, 1, 1]); })],
     ["Sleepy", p => eyes(p, x => { p.dot(OUT, [x - 1, 30, 5, 1], [x, 31, 3, 2]); })],
     ["Wink", p => { p.dot(OUT, [19, 28, 3, 5], [29, 30, 5, 1], [28, 31, 1, 1], [34, 31, 1, 1]); p.dot("#ffffff", [19, 28, 1, 2]); }],
-    ["Star eyes", p => eyes(p, x => p.part(bm(x - 2, 27, STAR), M3("#ffe66b"), { flat: 1, ink: "#8a5a12" }))],
-    ["Heart eyes", p => eyes(p, x => p.part(bm(x - 1, 28, HEART), M3("#ff4d6d"), { flat: 1, ink: "#7a1430" }))],
+    ["Star eyes", p => eyes(p, x => p.art(x + 1, 30, ["o#o", "###", "#o#"], { "#": "#ffe14a", o: "#8a5a12" }))],
+    ["Heart eyes", p => eyes(p, x => p.art(x + 1, 30, ["#.#", "###", ".#."], { "#": "#f0284e" }))],
     ["Fierce", p => eyes(p, (x, s) => { p.dot(OUT, [x, 29, 3, 4], [x + (s > 0 ? -2 : 1), 25, 4, 2], [x + (s > 0 ? 1 : -1), 27, 3, 1]); p.dot("#ff5c5c", [x + 1, 30, 1, 1]); })],
-    ["Dizzy", p => eyes(p, x => p.art(x - 1, 28, ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"], { "#": OUT }))],
+    ["Dizzy", p => eyes(p, x => p.art(x + 1, 30, ["#.#", ".#.", "#.#"], { "#": OUT }))],
     ["Lashes", p => eyes(p, (x, s) => { p.dot(OUT, [x, 28, 3, 5], [x - 1, 27, 5, 1], [s > 0 ? x - 2 : x + 4, 26, 1, 1], [s > 0 ? x - 2 : x + 4, 28, 1, 1]); p.dot("#ffffff", [x, 29, 1, 2]); })],
-    ["Money eyes", p => eyes(p, x => p.art(x - 1, 27, [".###.", "#.#..", ".###.", "..#.#", ".###."], { "#": "#2f8a3e" }))]
+    ["Money eyes", p => eyes(p, x => p.art(x + 1, 30, ["###", "#..", "###", "..#", "###"], { "#": "#1f7a32" }))]
   ];
   const TEETH = "#ffffff", LIP = "#8a2b3a";
   const MOUTH = [
@@ -271,7 +276,7 @@
     ["Monocle", p => { p.part(cut(el(31.5, 30, 5, 5), el(31.5, 30, 3.6, 3.6)), GOLD, { flat: 1 }); p.dot("#f2c14e", [35, 35], [36, 37], [36, 39], [35, 41]); p.dot("#ffffff66", [30, 27, 2, 2]); }],
     ["Ski goggles", p => { p.part(rr(13, 25, 26, 10, 4), SNOW); p.part(rr(15, 27, 22, 6, 3), (x, y) => x < 21 ? "#ffb63b" : x < 28 ? "#ff7a5c" : "#c95fd0", { flat: 1 }); p.dot("#ffffffcc", [17, 28, 4, 1], [17, 29, 2, 1]); }],
     ["Eye patch", p => { p.part(ln(13, 24, 38, 27, .8), M3("#22253a"), { flat: 1, line: false }); p.part(rr(28, 26, 8, 8, 3), M3("#22253a")); }],
-    ["Pixel shades", p => { p.art(13, 27, ["##########################", "..#w########..#w########..", "...########....########...", "....######......######...."], { "#": "#15172b", w: "#ffffff" }); }],
+    ["Pixel shades", p => { p.art(25.5, 29.5, ["#################", ".#w####..#w####..".slice(0, 17), "..####....####...".slice(0, 17)], { "#": "#15172b", w: "#ffffff" }); }],
     ["Disguise", (p, m, L) => { p.part(two(cut(rr(15, 26, 9, 8, 3), rr(17, 28, 5, 4, 1))), M3("#26263c"), { line: false, flat: 1 }); p.dot("#26263c", [24, 28, 4, 1]); p.dot("#4a2b1f", [16, 23, 7, 2], [29, 23, 7, 2]); p.part(el(25.5, 33, 3, 3.6), M3("#f7b48c")); p.part(two(pg([26, 36], [19, 35], [17, 39], [22, 38])), M3("#4a2b1f")); }]
   ];
   const BEARD = [
@@ -281,13 +286,13 @@
   ];
   const MARK = [
     ["Nothing", null], ["Blush", p => p.dot("#ff7a8a88", [15, 33, 4, 2], [33, 33, 4, 2])], ["Freckles", (p, L) => p.dot("#00000040", [16, 33], [18, 34], [20, 33], [31, 33], [33, 34], [35, 33])], ["Bandage", p => { p.part(ln(31, 24, 36, 27, 1.5), M3("#ffe0b8"), { flat: 1 }); }],
-    ["Team stripes", p => { for (const x of [15, 32]) p.dot("#24408f", [x, 33, 5, 1]), p.dot("#f2c14e", [x, 34, 5, 1]), p.dot("#24408f", [x, 35, 5, 1]); }], ["Clown nose", p => { p.part(el(25.5, 32.5, 2.6, 2.6), RED); p.dot("#ffffff", [24, 31]); }], ["Whiskers", p => p.dot(OUT, [12, 32, 5, 1], [12, 34, 5, 1], [35, 32, 5, 1], [35, 34, 5, 1], [25, 32, 2, 1])], ["Star sticker", p => p.part(bm(31, 30, STAR.map(r => r)), M3("#ffe66b"), { flat: 1 })]
+    ["Team stripes", p => { for (const x of [15, 32]) p.dot("#24408f", [x, 33, 5, 1]), p.dot("#f2c14e", [x, 34, 5, 1]), p.dot("#24408f", [x, 35, 5, 1]); }], ["Clown nose", p => { p.part(el(25.5, 32.5, 2.6, 2.6), RED); p.dot("#ffffff", [24, 31]); }], ["Whiskers", p => p.dot(OUT, [12, 32, 5, 1], [12, 34, 5, 1], [35, 32, 5, 1], [35, 34, 5, 1], [25, 32, 2, 1])], ["Star sticker", p => p.part(bm(34, 33, STAR), M3("#ffe66b"), { flat: 1, line: false })]
   ];
 
   /* ---- friends who come along. They stand at your left, feet on row 66 ---- */
   const PALS = [
     ["Nobody", null],
-    ["Black dog", p => { const d = M3("#34364f"); p.part(un(ln(3, 58, 1, 53, 1.2), el(7, 61, 5, 4.4)), d); p.part(rr(4, 62, 2, 5), d); p.part(rr(9, 62, 2, 5), d); p.part(two2(9, el(9, 53, 5, 4.6), [pg([5, 51], [3, 57], [6, 56]), pg([13, 51], [15, 57], [12, 56])]), d); p.dot("#ffd98a", [7, 52, 2, 1], [11, 52, 2, 1]); p.dot("#ff7aa0", [9, 56, 2, 2]); p.dot("#dd4b4b", [6, 58, 7, 1]); }],
+    ["Black dog", p => p.art(7, 58, ["..ooooooo..", ".okkkkkkko.", "okkkkkkkkko", "okkykkkykko", "ookkkkkkkoo", ".okkkokkko.", ".okkrrrkko.", "..orrrrro..", "o.okkykkko.", "okokkkkkko.", ".okkkokkkko", ".okkkokkkko", "..ooo.ooo.."], { o: OUT, k: "#3d4160", y: "#ffd23f", r: "#ff6b8a" })],
     ["Orange cat", p => { const c = M3("#f0994a"); p.part(un(ln(2, 63, 1, 55, 1.2), el(7, 62, 4.6, 4)), c); p.part(un(el(8, 55, 5, 4.4), pg([3, 54], [3, 48], [7, 51]), pg([9, 51], [13, 48], [13, 54])), c); p.dot(OUT, [6, 54, 1, 2], [10, 54, 1, 2]); p.dot("#ff7aa0", [8, 56]); p.dot("#b8632a", [7, 51, 1, 2], [9, 51, 1, 2]); }],
     ["Duck", p => { const y = M3("#ffd93b"); p.part(un(el(6, 61, 5.6, 4), pg([0, 57], [3, 62], [1, 62])), y); p.part(el(9, 55, 4, 4), y); p.part(rr(12, 55, 4, 2, 1), M3("#ff8c3b"), { flat: 1 }); p.dot(OUT, [10, 53, 1, 2]); p.dot("#ff8c3b", [4, 65, 3, 1], [8, 65, 3, 1]); }],
     ["Slime", p => { p.part(both(el(7, 62, 7, 9), over(66)), M3("#6fdc8c")); p.dot("#d8ffe2", [4, 56, 2, 2]); p.dot(OUT, [4, 60, 2, 2], [9, 60, 2, 2], [6, 63, 3, 1]); }],
@@ -300,7 +305,6 @@
     ["Tiny dragon", p => { const d = M3("#c95fd0"); p.part(pg([4, 58], [-1, 50], [6, 54]), M3("#ffb63b")); p.part(un(el(7, 61, 5, 5), ln(3, 64, 0, 61, 1.4)), d); p.part(un(el(9, 53, 4.6, 4), pg([6, 51], [6, 46], [9, 50]), pg([10, 50], [13, 46], [13, 52])), d); p.dot("#ffe66b", [7, 52, 2, 2], [11, 52, 2, 2]); p.dot(OUT, [8, 52, 1, 2], [11, 52, 1, 2]); p.dot("#ffe0ff", [6, 60, 3, 5]); }],
     ["Pet rock", p => { p.part(pg([1, 66], [0, 60], [4, 55], [10, 54], [14, 60], [14, 66]), M3("#8f97ad")); p.part(un(el(5, 60, 2.4, 2.6), el(10, 60, 2.4, 2.6)), SNOW, { flat: 1 }); p.dot(OUT, [5, 60, 2, 2], [9, 60, 2, 2]); }]
   ];
-  function two2(_, a, l) { return un(a, ...l); }
   const MAGIC = ["Nothing", "Sparkles", "Hearts", "On fire", "Bubbles", "Storm cloud", "Rainbow", "Music", "Confetti", "Snow", "Fireflies", "Stink"].map(n => [n]);
   const MOVES = ["Jump", "Spin", "Backflip", "Shimmy", "Go giant", "Wiggle", "Floss"].map(n => [n]);
 
@@ -353,7 +357,7 @@
     else {
       if (top[3] === "crop") { p.own("skin"); p.part(rr(18, 40, 16, 13, 2), L); }
       p.own("top"); p.part(top[3] === "crop" ? rr(17, 38, 18, 9, 4) : top[3] === "tee" ? T : top[1] === 0 ? cut(T, two(rr(16, 38, 3, 5)), rr(23, 37, 6, 4, 2)) : T, top[3] === "tee" ? SNOW : tm); if (top[1] === 0 && top[3] !== "tee") { p.own("skin"); p.part(both(rr(23, 37, 6, 4, 2), T), L, { flat: 1 }); p.own("top"); }
-      if (top[2]) top[2](p, tm, alt, F); drawArm(1 - hold); drawArm(hold);
+      if (top[2] && top[3] !== "late") top[2](p, tm, alt, F); drawArm(1 - hold); drawArm(hold); if (top[3] === "late") { p.own("top"); top[2](p, tm, alt, F); }
     }
     if (F && back[2]) { p.own("back"); back[2](p, cloth(k.backc)); }
     if (!F) paintBack();
@@ -386,21 +390,21 @@
   }
   const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
   function lay(p, only, alone) {                       // only: the slot to show in color. The rest fades into a dim figure, or disappears with alone
-    const c = canvas(W, H), g = c.getContext("2d");
-    p.C.forEach((v, i) => { if (!v) return; const off = only && !only.includes(p.O[i]); if (off && alone) return; g.fillStyle = off ? v === OUT ? "#3a539f" : "#4a66b8" : v; g.fillRect(i % W, i / W | 0, 1, 1); });
+    const c = canvas(PW, PH), g = c.getContext("2d");
+    p.C.forEach((v, i) => { if (!v) return; const off = only && !only.includes(p.O[i]); if (off && alone) return; g.fillStyle = off ? v === OUT ? "#3a539f" : "#4a66b8" : v; g.fillRect(i % PW, i / PW | 0, 1, 1); });
     return c;
   }
   const memo = {}, sprite = (code, pose) => memo[code + "|" + pose] || (memo[code + "|" + pose] = lay(paint(code, pose)));
   const item = (code, pose, only, skip, alone) => lay(paint(code, pose, skip), only, alone);
-  const pals = {}, pal = i => { if (!PALS[i] || !PALS[i][1]) return null; if (pals[i]) return pals[i]; const p = painter(); PALS[i][1]({ ...p, part: (m, mat, o) => p.part((x, y) => m(x - 1, y), mat, o), dot: (c, ...r) => p.dot(c, ...r.map(([x, y, w, h]) => [x + 1, y, w, h])) }); return pals[i] = lay(p); };
+  const pals = {}, pal = i => { if (!PALS[i] || !PALS[i][1]) return null; if (pals[i]) return pals[i]; const p = painter(); PALS[i][1](p); return pals[i] = lay(p); };
   const urls = {};
   function face(code) {                                // head and shoulders, for lists
-    if (urls[code]) return urls[code]; const k = look(code), s = sprite(code, "f"), c = canvas(36, 36), tallHat = [9, 11, 14, 15, 17, 18, 19, 20, 26, 27, 28].includes(k.hat) || [1, 2].includes(k.suit) ? 5 : 11; c.getContext("2d").drawImage(s, -8, -tallHat); return urls[code] = c.toDataURL();
+    if (urls[code]) return urls[code]; const k = look(code), c = canvas(27, 27), tall = [9, 11, 14, 15, 17, 18, 19, 20, 26, 27, 28].includes(k.hat) || [1, 2].includes(k.suit) ? 1 : 6; c.getContext("2d").drawImage(sprite(code, "f"), -5, -tall); return urls[code] = c.toDataURL();
   }
   const full = {};
   function whole(code, pose) {                         // everything, friend included, trimmed at the top
-    const id = code + pose; if (full[id]) return full[id]; const p = pal(look(code).pal), a = canvas(W, H), g = a.getContext("2d"); g.drawImage(sprite(code, pose), 0, 0); if (p) g.drawImage(p, 0, 0);
-    const d = g.getImageData(0, 0, W, H).data; let y = 0; while (y < 40 && !d.subarray(y * W * 4, (y + 1) * W * 4).some((v, i) => i % 4 === 3 && v)) y++; y = Math.min(y, 14); const c = canvas(W, H - y); c.getContext("2d").drawImage(a, 0, -y); return full[id] = c.toDataURL();
+    const id = code + pose; if (full[id]) return full[id]; const p = pal(look(code).pal), a = canvas(PW, PH), g = a.getContext("2d"); g.drawImage(sprite(code, pose), 0, 0); if (p) g.drawImage(p, 0, 0);
+    const d = g.getImageData(0, 0, PW, PH).data; let y = 0; while (y < 9 && !d.subarray(y * PW * 4, (y + 1) * PW * 4).some((v, i) => i % 4 === 3 && v)) y++; const c = canvas(PW, PH - y); c.getContext("2d").drawImage(a, 0, -y); return full[id] = c.toDataURL();
   }
 
   /* ---- moving parts ---- */
@@ -414,25 +418,25 @@
     else if (n === "Wiggle") { o.sx = 1 + .16 * s(t * 11); o.k = 1 - .07 * s(t * 11); }
     else if (n === "Floss") { o.pose = Math.floor(t * 6) % 2 ? "c" : "f"; o.x = Math.floor(t * 6) % 2 ? 3 : -3; }
     else o.y = -Math.abs(s(t * 7)) * 8;
-    return o;
+    o.x = Math.round(o.x * SC); o.y = Math.round(o.y * SC); return o;
   }
   // glows, weather and other trouble. x, y is where the feet are, u is the size of one character pixel, front is false for the part behind them
   function magic(g, i, x, y, t, u, front) {
-    const n = MAGIC[i] ? MAGIC[i][0] : "", R = (c, a, b, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x + a * u, y + b * u, w * u, h * u); }, f = v => v - Math.floor(v), Q = (rows, a, b, c) => rows.forEach((r, j) => [...r].forEach((ch, q) => ch === "#" && R(c, a + q, b + j)));
+    const n = MAGIC[i] ? MAGIC[i][0] : "", Z = v => Math.round(v * SC), R = (c, a, b, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x + Z(a) * u, y + Z(b) * u, Math.max(1, Z(w)) * u, Math.max(1, Z(h)) * u); }, f = v => v - Math.floor(v), Q = (rows, a, b, c) => rows.forEach((r, j) => [...r].forEach((ch, q) => { if (ch === "#") { g.fillStyle = c; g.fillRect(x + (Z(a) + q) * u, y + (Z(b) + j) * u, u, u); } }));
     if (n === "Rainbow" && !front) { BOW.forEach((c, j) => { const r = 31 - j * 2.4; for (let a = 0; a <= 26; a++) { const q = Math.PI * a / 26; R(c, Math.round(Math.cos(q) * r) - 1, -14 - Math.round(Math.sin(q) * r), 3, 3); } }); }
     else if (n === "On fire" && !front) for (let j = 0; j < 9; j++) { const h = 16 + 12 * Math.abs(Math.sin(t * 7 + j * 1.9)) + (j % 2) * 8, a = -22 + j * 5; R("#e8442f", a, -h, 5, h); R("#ff9d3b", a + 1, -h * .72, 4, h * .72); R("#ffe66b", a + 2, -h * .4, 2, h * .4); }
-    else if (n === "Storm cloud" && front) { const c = "#8f9bbd", d = "#5d6884", b = -64 + Math.round(Math.sin(t * 2)); R(d, -13, b + 3, 26, 6); R(c, -11, b, 9, 7); R(c, -4, b - 4, 11, 10); R(c, 5, b, 8, 7); for (let j = 0; j < 7; j++) R("#59b4ee", -12 + j * 4, b + 10 + f(t * 1.6 + j * .37) * 26, 1, 4); if (f(t * .5) > .9) Q(["..##", ".##.", "####", "..#.", ".#.."], -1, b + 9, "#ffe66b"); }
+    else if (n === "Storm cloud" && front) { const c = "#8f9bbd", d = "#5d6884", b = -64 + Math.round(Math.sin(t * 2)); R(d, -13, b + 3, 26, 6); R(c, -11, b, 9, 7); R(c, -4, b - 4, 11, 10); R(c, 5, b, 8, 7); for (let j = 0; j < 7; j++) R("#59b4ee", -12 + j * 4, b + 10 + f(t * 1.6 + j * .37) * 26, 1, 4); if (f(t * .5) > .9) Q([".#", "##", "#."], -1, b + 9, "#ffe66b"); }
     else if (front) for (let j = 0; j < 8; j++) {
       const p = f(t * .45 + j * .131 * 3), a = Math.round(Math.sin(j * 2.4) * 22 + Math.sin(t * 2 + j) * 2), b = Math.round(-4 - p * 52);
-      if (n === "Sparkles") { const s = f(t * .9 + j * .37), X = Math.round(Math.sin(j * 5.1) * 23), Y = -6 - (j * 17 % 48); if (s < .45) { R("#fff6c4", X, Y - 2, 1, 5); R("#fff6c4", X - 2, Y, 5, 1); if (s < .2) R("#ffffff", X - 1, Y - 1, 3, 3); } }
-      else if (n === "Hearts" && j < 6) Q(["##.##", "#####", ".###.", "..#.."], a, b, j % 2 ? "#ff5c7a" : "#ffa9c4");
-      else if (n === "Bubbles") { const s = 3 + j % 3; R("#bfe6ff", a, b, s, 1); R("#bfe6ff", a, b + s, s, 1); R("#bfe6ff", a - 1, b + 1, 1, s - 1); R("#bfe6ff", a + s, b + 1, 1, s - 1); R("#ffffff", a, b + 1); }
-      else if (n === "Music" && j < 6) Q(["..##", "..#.", "..#.", "###.", "###."], a, b, BOW[j]);
+      if (n === "Sparkles") { const s = f(t * .9 + j * .37), X = Math.round(Math.sin(j * 5.1) * 23), Y = -6 - (j * 17 % 48); if (s < .5) Q(s < .3 ? ["..#..", "..#..", "##.##", "..#..", "..#.."] : [".#.", "#.#", ".#."], X - 2, Y - 2, "#ffe66b"); }
+      else if (n === "Hearts" && j < 6) Q(["#.#", "###", ".#."], a, b, j % 2 ? "#ff5c7a" : "#ffa9c4");
+      else if (n === "Bubbles") { Q(j % 2 ? [".##.", "#..#", "#..#", ".##."] : [".#.", "#.#", ".#."], a, b, "#bfe6ff"); }
+      else if (n === "Music" && j < 6) Q([".##", ".#.", "##."], a, b, BOW[j]);
       else if (n === "Confetti") R(BOW[j % 6], a, Math.round(-58 + p * 56), 2, 2), R(BOW[(j + 3) % 6], -a, Math.round(-58 + f(p + .5) * 56), 2, 3);
       else if (n === "Snow") R("#ffffff", a, Math.round(-60 + p * 58), 2, 2), R("#d5ecff", -a + 3, Math.round(-60 + f(p + .4) * 58));
       else if (n === "Fireflies") { const X = Math.sin(t * .9 + j * 2.1) * 24, Y = -26 + Math.cos(t * 1.1 + j * 1.7) * 22, s = Math.sin(t * 4 + j) > 0; R(s ? "#f4ff8a" : "#8a9440", Math.round(X), Math.round(Y), 2, 2); }
       else if (n === "Stink" && j < 4) for (let q = 0; q < 8; q++) R("#9ccf4a", -16 + j * 10 + Math.round(Math.sin(q * .9 + t * 5) * 2), -46 - q * 2 + Math.round(Math.sin(t * 2) * 2), 1, 2);
     }
   }
-  root.ART = { W, H, sprite, item, pal, face, whole, look, choices, encode, BLANK, surprise, hash, dance, magic, swatch, SLOTS, LISTS: { SKIN, HAIR, HAIRC, HATS, TOPS, BOTS, CLOTH, MOUTH, EYES, BEARD, LOOKS, MARK, KICKS, TOOLS, BACK, PALS, MAGIC, MOVES, SUITS } };
+  root.ART = { W: PW, H: PH, CX, FOOT, sprite, item, pal, face, whole, look, choices, encode, BLANK, surprise, hash, dance, magic, swatch, SLOTS, LISTS: { SKIN, HAIR, HAIRC, HATS, TOPS, BOTS, CLOTH, MOUTH, EYES, BEARD, LOOKS, MARK, KICKS, TOOLS, BACK, PALS, MAGIC, MOVES, SUITS } };
 })(self);
