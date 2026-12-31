@@ -4,11 +4,11 @@
    in, out {p} · start · courts {on:[court numbers]} · uneven {v:"five"|"wait"} · go {c: court that shouldn't wait}
    score, fix {s, g, k, a, b}   (set id, game index, player key, points for each team)
 
-   Moving between courts: court 1 is the top court. When two courts have finished,
-   the two highest point totals from each play together on the higher court and the
-   others play together on the lower one. */
+   Moving between courts: court 1 is the top court. Every time a court finishes, some of the group moves:
+   the highest point totals go up a court, or the lowest go down one, and two people always stay to
+   welcome the next pair. Nobody is ever told "you all stay" unless theirs is the only court playing. */
 (function (root) {
-  const TO = 11, MAXC = 6, MIN_GAMES = 6, WINDOW = 4, HOLD = 1;
+  const TO = 11, MAXC = 6, MIN_GAMES = 6, WINDOW = 4, EXTRA = 3;
   const LEVELS = { new: 850, some: 1000, lots: 1150 };
   const pk = (a, b) => (a < b ? a + "|" + b : b + "|" + a);
   const keyOf = g => [...g.a, ...g.b].join(",");
@@ -53,7 +53,7 @@
     const v = {};
     set.players.forEach(p => { v[p] = { pts: 0, n: 0, w: 0 }; });
     set.games.forEach(g => {
-      if (g.sa == null) return;
+      if (g.sa == null || g.extra) return;               // an extra game counts for ratings, not for who moves
       for (const [team, mine, theirs] of [[g.a, g.sa, g.sb], [g.b, g.sb, g.sa]]) for (const p of team) if (v[p]) { v[p].pts += mine; v[p].n++; v[p].w += mine > theirs; }
     });
     return v;
@@ -63,35 +63,26 @@
     const v = points(set), avg = p => v[p].n ? v[p].pts / v[p].n : 5.5, win = p => v[p].n ? v[p].w / v[p].n : 0.5;
     return [...set.players].sort((x, y) => avg(y) - avg(x) || win(y) - win(x) || r[y] - r[x] || (x < y ? -1 : 1));
   }
-  // when two finished courts trade: how many the higher one keeps, how many the lower one sends up.
-  // If one of them had five players, the other one gets the five next.
-  const share = (hi, lo) => ({ keep: hi === 5 && lo === 5 ? 3 : 2, up: lo === 5 && hi !== 5 ? 3 : 2 });
-
-  /* Where everyone on a finished court goes. It's known the moment the last score is in:
-     {with: the court they're waiting on, or null, list: [{p, pts, to: up|stay|down|line|gone, court}]} */
+  /* Where everyone on a finished court goes. It's known the moment the last score is in, and it doesn't change:
+     {with: the court the movers are waiting on, or null, hold: is the home court still short of people,
+      again: can this group choose to play on instead, list: [{p, pts, to: up|stay|down|line|gone, court}]} */
   function directions(st, set) {
-    const v = points(set), o = order(set, st.r), mate = st.sets[st.mate[set.id]], plan = {};
-    if (mate) {
-      const ps = o.filter(p => st.queue.includes(p) && st.lastSet[p] === set.id), top = set.court < mate.court;
-      const n = top ? share(ps.length, mate.players.length).keep : share(mate.players.length, ps.length).up;
-      const hi = Math.min(set.court, mate.court), lo = Math.max(set.court, mate.court);
-      ps.forEach((p, i) => { plan[p] = i < n ? hi : lo; });
-    }
-    return {
-      with: mate ? mate.court : null,
-      list: o.map(p => {
-        const c = set.next[p] != null ? set.next[p] : plan[p];
-        return { p, pts: v[p].pts, court: c == null ? null : c, to: !st.here[p] ? "gone" : c == null ? "line" : c === set.court ? "stay" : c < set.court ? "up" : "down" };
-      })
-    };
+    const v = points(set), at = p => { if (set.next[p] != null) return set.next[p]; for (const c in st.next) if (st.next[c].includes(p) && st.lastSet[p] === set.id) return +c; return null; };
+    const list = order(set, st.r).map(p => {
+      const c = at(p); return { p, pts: v[p].pts, court: c, to: !st.here[p] ? "gone" : c == null ? "line" : c === set.court ? "stay" : c < set.court ? "up" : "down" };
+    });
+    const off = list.filter(x => x.court != null && set.next[x.p] == null), far = off.find(x => x.court !== set.court && st.courts[x.court]);
+    return { with: far ? far.court : null, hold: off.some(x => x.court === set.court), again: canStay(st, set), list };
   }
+  // a finished group can only decide to play on while all of them are still waiting
+  const canStay = (st, set) => !st.courts[set.court] && set.players.length > 3 && set.players.every(p => st.here[p] && st.queue.includes(p) && st.lastSet[p] === set.id) && (st.next[set.court] || []).every(p => set.players.includes(p));
   const courtList = c => Array.isArray(c) ? c : Array.from({ length: c || 5 }, (_, i) => i + 1);
 
   function replay(night, base, events) {
     const st = {
-      started: false, open: courtList(night.courts), off: [], court: {}, uneven: night.uneven || "five",
+      started: false, open: courtList(night.courts), next: {}, circle: {}, court: {}, uneven: night.uneven || "five",
       here: {}, queue: [], courts: {}, sets: {}, log: [], games: {}, count: {}, together: {}, lastSet: {}, skips: {},
-      mate: {}, lastT: 0
+      lastT: 0
     };
     base = Object.assign({}, base);
     let R = rate(base, st.log);
@@ -112,7 +103,7 @@
     function seat(court, ps, t) {
       const n = st.count[court] = (st.count[court] || 0) + 1;
       const set = { id: "c" + court + "n" + n, court, players: ps, games: rotation(ps, R.r), next: {}, t0: t, t };
-      st.courts[court] = set; st.sets[set.id] = set;
+      st.courts[court] = set; st.sets[set.id] = set; delete st.circle[court];
       st.queue = st.queue.filter(p => !ps.includes(p));
       ps.forEach((p, i) => {
         st.skips[p] = 0;
@@ -121,7 +112,6 @@
       set.from = {};
       ps.forEach(p => { const was = st.sets[st.lastSet[p]]; if (was && was.done && was.next[p] == null) was.next[p] = court; });
       ps.forEach(p => { set.from[p] = st.court[p] || 0; st.court[p] = court; st.lastSet[p] = set.id; });
-      st.off = st.off.filter(s => s.players.some(p => st.lastSet[p] === s.id && st.queue.includes(p)));
     }
 
     // the best `size` people from pool, always including `must`
@@ -139,45 +129,66 @@
       return best;
     }
 
-    // finished groups still waiting to be placed, best to worst
-    const resting = () => st.off.map(s => ({ id: s.id, court: s.court, ps: order(s, R.r).filter(p => st.queue.includes(p) && st.lastSet[p] === s.id) })).filter(g => g.ps.length);
+    /* st.next[c] is who has been told to go to court c next. They're in the queue, but not in line. */
+    const cap = () => st.uneven === "five" ? 5 : 4, left = s => s.games.filter(g => g.sa == null).length;
+    const on = () => Object.values(st.courts).filter(Boolean), empty = () => st.open.filter(c => !st.courts[c]).sort((x, y) => x - y);
+    const line = () => { const told = new Set(Object.values(st.next).flat()); return st.queue.filter(p => !told.has(p)); };
+    const short = () => empty().filter(c => st.next[c]);                         // courts with some people on them, waiting for more
+    const others = set => on().filter(s => s !== set && st.open.includes(s.court));
+
+    // Is it worth one more game? Only when nobody else is waiting and every other court is still two games or more from done.
+    const near = q => q.filter(s => left(s) < 2 && !st.next[s.court]);
+    const room = set => Object.keys(st.here).length < 4 * (on().filter(s => s !== set).length + 2) ? [] : empty().filter(c => c !== set.court && !st.next[c]);   // an unused court there are enough people for
+    const extra = set => set.players.length > 3 && (set.extra || 0) < EXTRA && st.open.includes(set.court) && !st.next[set.court] && !line().length && !short().length && !room(set).length && others(set).length && Math.min(...others(set).map(left)) > 1;
+
+    // a court just finished: decide who stays and who goes, and where
+    function split(set) {
+      const X = set.court, T = cap(), G = order(set, R.r).filter(p => st.here[p]), m = G.length;
+      const came = st.next[X] || [], L = line().filter(p => !G.includes(p)), a = came.length + L.length, wait = short().filter(c => c !== X), busy = others(set);
+      // the whole line is one old group: let two people stay on so the groups get mixed up
+      if (st.open.includes(X) && m > 3 && !came.length && a > 3 && a < 6 && L.every(p => st.lastSet[p] && st.lastSet[p] === st.lastSet[L[0]])) { st.next[X] = G.slice(0, 2); return; }
+      if (!st.open.includes(X) || m < 4 || a > 3 || (!busy.length && !wait.length && !came.length && !room(set).length)) return;   // the line sorts it out
+      const soon = near(busy);
+      let k = m - (a === 0 || (a === 1 && T === 5 && !came.length && (wait.length || soon.length)) ? 2 : a === 1 ? 3 : Math.min(m - 2, T - a)), D = wait.sort((x, y) => st.next[y].length - st.next[x].length || Math.abs(x - X) - Math.abs(y - X))[0];
+      // one more court is about to finish and the rest have only just started: trade in a circle of three, so that court isn't left on its own
+      if (D && soon.length === 1 && busy.every(s => s === soon[0] || left(s) > 1) && !st.circle[D]) { st.circle[D] = 1; D = soon[0].court; }
+      else if (D) k = Math.max(1, Math.min(k, T - st.next[D].length));
+      else {
+        if (room(set).length) D = room(set)[0];
+        else { const y = busy.filter(s => !st.next[s.court]).sort((x, y) => left(x) - left(y) || Math.abs(x.court - X) - Math.abs(y.court - X) || x.t - y.t)[0]; if (y) D = y.court; }
+        if (!D) {                                          // every other court already has people on the way: squeeze in where there's space
+          const y = busy.filter(s => st.next[s.court].length < 5).sort((x, y) => st.next[x.court].length - st.next[y.court].length)[0]; if (y) { D = y.court; k = Math.max(1, Math.min(k, 5 - st.next[D].length)); }
+        }
+      }
+      if (!D) return;
+      const go = D < X ? G.slice(0, k) : G.slice(m - k);
+      st.next[X] = [...came, ...G.filter(p => !go.includes(p)).slice(0, 5 - came.length)]; st.next[D] = [...(st.next[D] || []), ...go];
+    }
 
     function fill(t, force) {
       if (!st.started) return;
       const five = st.uneven === "five";
+      if (force) {                                       // "don't wait, play again"
+        const set = Object.values(st.sets).filter(s => s.done && s.court === force && canStay(st, s)).pop();
+        if (set) { for (const c in st.next) { st.next[c] = st.next[c].filter(p => !set.players.includes(p)); if (!st.next[c].length) delete st.next[c]; } seat(force, set.players, t); }
+      }
       for (let guard = 0; guard < 60; guard++) {
-        const q = st.queue, groups = resting();
-        let solo = null;
-        if (force) { const g = groups.find(x => x.court === force); if (g) { delete st.mate[g.id]; solo = g.id; } }
-        for (const g of groups) {                        // drop a pairing that can no longer happen
-          const m = st.sets[st.mate[g.id]]; if (!m) continue;
-          const mg = groups.find(x => x.id === m.id);
-          if (g.ps.length < 4 || (m.done && !mg) || (mg && mg.ps.length < 4) || !st.open.includes(g.court) || !st.open.includes(m.court)) delete st.mate[g.id];
-        }
+        for (const c in st.next) { st.next[c] = st.next[c].filter(p => st.queue.includes(p)); if (!st.next[c].length || !st.open.includes(+c)) delete st.next[c]; }
+        const wait = short(), here = Object.keys(st.here).length;
+        if (wait.length && here < 4 * (on().length + wait.length)) { delete st.next[wait.sort((x, y) => st.next[x].length - st.next[y].length)[0]]; continue; }   // too few people left for this many courts
 
-        // both courts of a pair are done: the two highest totals from each go to the higher court
-        const first = groups.find(g => groups.some(x => x.id === st.mate[g.id]));
-        if (first) {
-          const other = groups.find(x => x.id === st.mate[first.id]);
-          const [hi, lo] = first.court < other.court ? [first, other] : [other, first], n = share(hi.ps.length, lo.ps.length);
-          const A = [...hi.ps.slice(0, n.keep), ...lo.ps.slice(0, n.up)], B = [...lo.ps.slice(n.up), ...hi.ps.slice(n.keep)];
-          const inLine = q.filter(p => !groups.some(g => g.ps.includes(p)));
-          if (five) for (const g of [B, A]) if (g.length === 4 && inLine.length) g.push(inLine.shift());
-          delete st.mate[first.id];
-          seat(hi.court, A, t); seat(lo.court, B, t);
-          continue;
-        }
+        const L = line(), T = cap(), own = c => p => { const s = st.sets[st.lastSet[p]]; return !(s && s.court === c && s === just); };
+        const c = wait.sort((x, y) => st.next[x].length - st.next[y].length).find(c => st.next[c].length + L.length > 3);
+        if (c) { const ps = [...st.next[c], ...L.filter((p, i) => i < 4 - st.next[c].length || own(c)(p))].slice(0, Math.max(T, st.next[c].length)); delete st.next[c]; seat(c, ps, t); continue; }
 
-        const held = groups.filter(g => st.mate[g.id]), saved = new Set(held.flatMap(g => g.ps));
-        const free = st.open.filter(c => !st.courts[c] && !held.some(g => g.court === c)).sort((x, y) => x - y);
-        const pool = q.filter(p => !saved.has(p));
+        const free = empty().filter(c => !st.next[c]), pool = L;
+        // someone new walked in and there's an unused court: people waiting on a busy court can go play there right now
+        if (free.length && !wait.length && L.length && L.length < 4) {
+          const far = Object.keys(st.next).sort((x, y) => st.next[y].length - st.next[x].length).find(c => st.next[c].length + L.length > 3);
+          if (far) { delete st.next[far]; continue; }
+        }
         if (!free.length || pool.length < 4) break;
-        const rest = groups.filter(g => !st.mate[g.id]), fresh = pool.filter(p => !rest.some(g => g.ps.includes(p)));
-
-        if (!fresh.length && rest.length > 1 && rest[0].court !== rest[1].court && rest[0].ps.length > 3 && rest[1].ps.length > 3 && free.includes(rest[0].court) && free.includes(rest[1].court)) {
-          st.mate[rest[0].id] = rest[1].id; continue;
-        }
-
+        const fresh = pool.filter(p => !(just && just.players.includes(p)));
         if (free.length >= 2 && pool.length >= 8) {       // several courts at once: split by rating, then mix
           const k = Math.min(free.length, Math.floor(pool.length / 4));
           const total = five ? Math.min(pool.length, k * 5) : k * 4;
@@ -198,14 +209,6 @@
           continue;
         }
 
-        // one group just finished and nobody is in line: pair it with a court on its last game, so everyone
-        // on the court can be told where to go right away. If there isn't one, the group plays again.
-        if (!fresh.length && rest.length === 1 && rest[0].ps.length > 3 && solo !== rest[0].id && free.includes(rest[0].court)) {
-          const taken = new Set(held.map(g => st.mate[g.id]));
-          const soon = Object.values(st.courts).filter(s => s && !taken.has(s.id) && st.open.includes(s.court) && s.players.length > 3 && s.games.filter(g => g.sa == null).length <= HOLD).sort((x, y) => x.t - y.t)[0];
-          if (soon) { st.mate[rest[0].id] = soon.id; continue; }
-        }
-
         let ps;
         if (fresh.length >= 4) {
           const size = five && pool.length === 5 ? 5 : 4;
@@ -214,22 +217,21 @@
         } else ps = choose(pool, fresh, five ? Math.min(5, pool.length) : 4);
         const cut = Math.max(...ps.map(p => pool.indexOf(p)));
         pool.slice(0, cut).forEach(p => { if (!ps.includes(p)) st.skips[p]++; });
-        const own = rest.find(g => g.ps.some(p => ps.includes(p)) && free.includes(g.court));
-        seat(own ? own.court : free[0], ps, t);
-        force = null;
+        seat(just && free.includes(just.court) ? just.court : free[0], ps, t);
       }
     }
 
+    let just = null;                                     // the court that finished on this event
     function finish(set) {
-      set.done = true; st.courts[set.court] = null; st.off.push(set);
+      set.done = true; st.courts[set.court] = null; just = set;
       const back = set.players.filter(p => st.here[p]);
       back.sort((x, y) => st.games[x] - st.games[y]);
-      st.queue.push(...back);
+      st.queue.push(...back); if (st.started) split(set);
     }
 
     const evs = [...events].sort((x, y) => x.t - y.t || (x.id < y.id ? -1 : 1));
     for (const e of evs) {
-      st.lastT = e.t;
+      st.lastT = e.t; just = null;
       if (e.ty === "in") {
         if (!has(e.p) || st.here[e.p]) continue;
         st.here[e.p] = true; st.queue.push(e.p); fill(e.t);
@@ -240,8 +242,10 @@
         const set = Object.values(st.courts).find(s => s && s.players.includes(e.p));
         if (!set) continue;
         const done = set.games.filter(g => g.sa != null);
-        if (st.queue.length) {                          // next in line takes the spot
-          const sub = st.queue.shift(); st.skips[sub] = 0; st.lastSet[sub] = set.id; set.from[sub] = st.court[sub] || 0; st.court[sub] = set.court;
+        // next in line takes the spot. If nobody is in line, a court of four borrows someone who is waiting to move
+        const sub = line()[0] || (set.players.length === 4 ? (st.next[set.court] || [])[0] || short().flatMap(c => st.next[c])[0] || st.queue[0] : null);
+        if (sub) {
+          st.queue = st.queue.filter(p => p !== sub); st.skips[sub] = 0; st.lastSet[sub] = set.id; set.from[sub] = st.court[sub] || 0; st.court[sub] = set.court;
           set.players = set.players.map(p => p === e.p ? sub : p);
           set.games = set.games.map(g => g.sa != null ? g : {
             a: g.a.map(p => p === e.p ? sub : p), b: g.b.map(p => p === e.p ? sub : p), ...(g.sit ? { sit: g.sit === e.p ? sub : g.sit } : {})
@@ -269,14 +273,14 @@
         g.sa = e.a; g.sb = e.b; g.t = e.t; g.set = set.id; g.i = e.g; g.court = set.court; set.t = e.t;
         st.log.push(g); [...g.a, ...g.b].forEach(p => st.games[p]++);
         R = rate(base, st.log);
-        if (e.g === set.games.length - 1) { finish(set); fill(e.t); }
+        if (e.g === set.games.length - 1) { if (extra(set)) { set.extra = (set.extra || 0) + 1; const all = rotation(set.players, R.r); set.games.push({ ...all[(set.extra - 1) % all.length], extra: true }); } else { finish(set); fill(e.t); } }
       } else if (e.ty === "fix") {
         const g = st.log.find(x => x.set === e.s && x.i === e.g);
         if (!g || keyOf(g) !== e.k || !validScore(e.a, e.b)) continue;
         g.sa = e.a; g.sb = e.b; g.fixed = true; R = rate(base, st.log);
       }
     }
-    st.r = R.r; st.n = R.n; st.w = R.w; st.held = resting().some(g => st.mate[g.id]);
+    st.r = R.r; st.n = R.n; st.w = R.w; st.held = Object.keys(st.next).length > 0;
     return st;
   }
 
@@ -304,6 +308,6 @@
     const lose = Math.max(0, Math.min(10, Math.round(3 + 7 * close * rand() + (rand() - 0.5) * 3)));
     return aw ? [TO, lose] : [lose, TO];
   }
-  const api = { order, points, directions, TO, MAXC, MIN_GAMES, WINDOW, LEVELS, SAMPLE, replay, rate, rotation, season, improved, keyOf, validScore, rng, guess, pk };
+  const api = { canStay, order, points, directions, TO, MAXC, MIN_GAMES, WINDOW, LEVELS, SAMPLE, replay, rate, rotation, season, improved, keyOf, validScore, rng, guess, pk };
   if (typeof module !== "undefined") module.exports = api; else root.FD = api;
 })(typeof self !== "undefined" ? self : this);

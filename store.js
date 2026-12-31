@@ -6,7 +6,7 @@
 (function (root) {
   const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } } };
   const blank = () => ({ players: {}, nights: {}, events: {} });
-  const open = nights => Object.entries(nights).filter(([, n]) => !n.final && n.v === 2).map(([id, n]) => ({ id, ...n })).sort((a, b) => a.t - b.t)[0] || null;
+  const open = nights => Object.entries(nights).filter(([, n]) => !n.final && n.v === 3).map(([id, n]) => ({ id, ...n })).sort((a, b) => a.t - b.t)[0] || null;
   const pool = async (list, f) => { let i = 0; await Promise.all([0, 1, 2, 3].map(async () => { while (i < list.length) await f(list[i++]); })); };
 
   function local(cb) {
