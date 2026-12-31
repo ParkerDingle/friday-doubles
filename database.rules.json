@@ -4,7 +4,7 @@
       ".read": true,
       ".write": true,
       "players": {
-        "$id": { ".validate": "newData.child('name').isString() && newData.child('name').val().length > 1 && newData.child('name').val().length < 30 && (!newData.child('look').exists() || (newData.child('look').isString() && newData.child('look').val().length < 80))" }
+        "$id": { ".validate": "newData.child('name').isString() && newData.child('name').val().length > 1 && newData.child('name').val().length < 30 && (!newData.child('look').exists() || (newData.child('look').isString() && newData.child('look').val().length < 200))" }
       },
       "nights": {
         "$id": { ".validate": "newData.child('date').isString() && newData.child('t').isNumber()" }
