@@ -11,6 +11,11 @@ A phone web app for the Pickleball Club's Friday doubles. Scan the QR code, buil
 3. Anyone on the court taps who won and what the other team scored.
 4. When a court finishes, one phone shows the whole group where to go. The highest point totals move up or the lowest move down, and at least one person always moves. Court 1 is the top court. If every other court has only just started, the group gets an extra game first. It counts for ratings but not for who moves.
 5. Standings update after every game, by rating and by most improved.
+6. Near the end, an officer taps **Last round**. Courts finish their games and nobody gets sent to a new one. Then **End the night** locks the scores.
+
+**Big screen:** open https://parkerdingle.github.io/friday-doubles/#screen on a laptop or tablet by the courts. It shows who's on every court, who's next and the code to scan.
+
+**Court signs:** print `court-signs.pdf` and tape one up at each court, in order.
 
 ## Files
 

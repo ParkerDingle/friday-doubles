@@ -3,7 +3,7 @@
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"),E=FD,ls=STORE.ls;
 const WEB=/github\.io$/.test(location.hostname)||location.hostname==="localhost",LINK=WEB?location.origin+location.pathname:"https://claude.ai/artifact/NSBRL4hte2TZxa13XZCGcm";
-const PIN="4444",TABS=["play","courts","ranks","officer"];   // the PIN keeps people out of the officer screen by accident. It isn't real security.
+const PIN="4444",TABS=["play","courts","ranks","officer","screen"];   // the PIN keeps people out of the officer screen by accident. It isn't real security.
 let D={players:{},nights:{},events:{}},me=ls.get("fd-me"),tab="play",rank="rating",picking=null,view=null,store=null,ready=false,S=null,N=null,SE=null,draft=null,busy=false,late=null,allLog=false,typed="",unlocked=false,board=null,sec=null,quiet="",hold=null,called=null,alive=false,joined=0,added=null;
 let seen=[];try{seen=JSON.parse(ls.get("fd-seen"))||[]}catch{}
 const saw=id=>{seen=[id,...seen.filter(x=>x!==id)].slice(0,12);ls.set("fd-seen",JSON.stringify(seen))};
@@ -13,7 +13,7 @@ const openNight=()=>STORE.open(D.nights),rid=()=>Date.now().toString(36)+Math.ra
 async function act(f,msg){try{await f();if(msg)toast(msg);return true}catch(e){toast(e&&(e.code==="invalid_argument"||/permission/i.test(e.message||""))?store.kind==="firebase"?"Another phone already did that.":"This phone can watch but not change anything.":"That didn't save. Check your signal and try again.");return false}}
 const ev=o=>store.put("nights/"+N.id+"/events/"+rid(),{...o,t:store.stamp?store.stamp():Math.max(store.now(),(S?S.lastT:0)+1)});
 let tt;function toast(m){const t=$("toast");t.textContent=m;t.hidden=true;t.offsetWidth;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3200)}
-function note(m,q){if(q){quiet=m;return}$("net").hidden=!m;$("net").textContent=m||""}
+function note(m,q){if(q){quiet=m;return}$("net").hidden=!m;$("net").textContent=m||"";if(tab==="screen")draw()}
 function ask(h,m,yes,f,no,g){$("ah").textContent=h;$("am").textContent=m;$("ayes").textContent=yes;$("ano").textContent=no||"Cancel";$("ayes").onclick=()=>{$("ask").close();f()};$("ano").onclick=()=>{$("ask").close();g&&g()};$("ask").showModal()}
 const nm=p=>D.players[p]?D.players[p].name:"Someone",look=p=>{const x=D.players[p]||{};return x.look||(x.sample&&p!=="s01"?p:ART.BLANK)},   // no look yet: plain gray. The pretend club comes dressed
   sgn=x=>(Math.round(x)>0?"+":Math.round(x)<0?"\u2212":"")+Math.abs(Math.round(x));
@@ -37,6 +37,8 @@ function draw(){
   late=null;if(N&&store&&store.now()-N.t>432e5){late={N,S};N=S=null}      // nobody ended the last night. It's over anyway, and it gets saved when the next one opens
   if(ready&&me&&!D.players[me]&&Object.keys(D.players).length&&Date.now()-joined>2e4)me=null;   // a name added a moment ago may still be on its way
   if(!ready)return;
+  $("screen").hidden=tab!=="screen";if(tab==="screen"){vScreen();return}
+  if(old&&S&&S.last&&!old.last&&old.started&&setOf(me))toast("Last round. Finish the games on this court.");
   const any=Object.keys(D.players).length,pick=tab==="play"&&any&&(!me||picking),add=tab==="officer"&&unlocked&&sec==="add",sign=tab==="officer"&&unlocked&&sec==="sign";
   document.querySelectorAll("nav [data-tab]").forEach(b=>b.dataset.tab===tab?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
   $("pick").hidden=!pick;$("s-add").hidden=!add;$("s-sign").hidden=!sign;$("view").hidden=pick||add||sign;
@@ -64,13 +66,14 @@ function vCourt(s){
   if(draft&&draft.win&&!draft.sent&&draft.s===s.id&&draft.g<i){const x=s.games[draft.g];toast(`Someone already entered that one, ${Math.max(x.sa,x.sb)} to ${Math.min(x.sa,x.sb)}.`)}      // my teammate was quicker
   if(!draft||draft.s!==s.id||draft.g!==i||draft.k!==k)draft={s:s.id,g:i,k,win:null,pts:null};const d=draft;
   if(!d.win){
-    title(`Court ${s.court}`,`${g.extra?g.sit?"Extra game":"Extra game until another court is done":`Game ${i+1} of ${s.games.filter(x=>!x.extra).length}`}${g.sit?`. ${g.sit===me?"You sit":esc(first(g.sit))+" sits"} this one`:""}`,back);
+    title(`Court ${s.court}`,`${S.last?"Last round. ":""}${g.extra?g.sit?"Extra game":"Extra game until another court is done":`Game ${i+1} of ${s.games.filter(x=>!x.extra).length}`}${g.sit?`. ${g.sit===me?"You sit":esc(first(g.sit))+" sits"} this one`:""}`,back);
     const half=t=>`<button class="half" data-half="${t}" aria-label="${g[t].map(nm).join(" and ")} won">${g[t].map(p=>`<span class="one">${who(p)}<b class="${p===me?"you":""}" style="font-weight:400">${you(p)}</b></span>`).join("")}</button>`;
     main(`<div class="court">${half(far)}<i class="net"></i>${half(near)}</div><p class="tip">Tap the team that won</p>`);foot("");return}
   const lose=g[d.win==="a"?"b":"a"];title(`${pair(g[d.win])} won`,"","Back");
   main(`<div class="won">${g[d.win].map(p=>who(p,"win")).join("")}</div><p class="q">How many points did ${pair(lose)} get?</p><div class="pad">${[1,2,3,4,5,6,7,8,9,10,0].map(n=>`<button id="p${n}" data-pts="${n}" aria-pressed="${d.pts===n}">${n}</button>`).join("")}</div>`);
   foot(`<button class="go" id="save" data-save ${d.pts==null?"disabled":""}>${d.pts==null?"Pick their points":`Save 11 to ${d.pts}`}</button>`);
 }
+const tally=()=>{const l=S?S.log.filter(g=>g.d[me]!=null):[],w=l.filter(g=>g.d[me]>0).length;return l.length?[w,l.length-w]:null};
 // anything that isn't a game: checking in, waiting, resting
 function vWait(any){
   if(!any&&store.kind==="firebase"){title("Nobody's here yet","");main('<p class="small">Be the first one in. Add yourself and build your player.</p>');foot('<button class="go" data-new>Add yourself</button>');return}
@@ -78,22 +81,44 @@ function vWait(any){
   main(solo(me));
   if(!N){const l=SE.closed[SE.closed.length-1],f=l&&l.date===today()&&l.final[me],h=SE.hist[me],d=f?Math.round(f.r)-Math.round(h[h.length-2]):0;
     title(f?"That's it for tonight":"No games tonight",f?d?`Your rating went ${d>0?"up":"down"} ${Math.abs(d)}, to ${Math.round(f.r)}.`:`Your rating stayed at ${Math.round(f.r)}.`:"Your court shows up here on Friday.","me");foot(store.kind!=="firebase"&&Object.values(D.players).some(x=>x.sample)?`<button class="go" data-o="sample" ${busy?"disabled":""}>Start a pretend night</button>`:"");return}
+  if(S.last&&!setOf(me)){const w=tally();title(S.here[me]?"You're done for tonight":"It's the last round",w?`You won ${w[0]} and lost ${w[1]}.`:S.here[me]?"The last games are finishing up.":"No new games tonight.","me");foot("");return}
   if(!S.here[me]){title("Ready to play?",`${here().length} here so far`,"me");foot(`<button class="go" data-in="${esc(me)}">I'm here</button>`);return}
   foot("");if(!S.started){title("You're in","Games start soon. Your court will show up here.","me");return}
   const st=restOf(me);if(st){const x=E.directions(S,st).list.find(z=>z.p===me);title(goes(x),x.to==="stay"?"New players are on their way.":S.courts[x.court]?`Wait for court ${x.court} to finish.`:"Go on over. More players are coming.","me");foot(`<button class="alt" data-board="${st.id}">See where everyone goes</button>`);return}
   const q=lineUp(),i=q.indexOf(me),soon=playing().sort((a,b)=>left(a)-left(b))[0];title(i===0?"You're next":`You're ${nth(i+1)} in line`,soon?`Court ${soon.court} should open first.`:`Waiting for ${Math.max(1,4-q.length)} more.`,"me");
 }
 function vCourts(){
-  title("All courts",!N?"No games tonight":!S.started?"Games haven't started yet":lineUp().length?`${lineUp().length} waiting in line`:"Tap one to see who's on it","Officers");foot("");
-  main(`<div class="tiles">${[1,2,3,4,5,6].map(c=>{const p=S&&S.courts[c],r=!p&&S&&S.next[c],x=p||r&&{players:r},mine=x&&x.players.includes(me)&&S.here[me];return`<button class="tile${mine?" mine":""}" data-court="${c}" ${x?"":"disabled"}><div><h2>${c}</h2><span>${mine?"You":r?"Starting soon":x?"":S&&S.open.includes(c)?"Open":"Not in use"}</span></div>${x?`<p>${x.players.filter(q=>S.here[q]).map(q=>`<img src="${ART.sprite(look(q),"f").toDataURL()}" alt="">`).join("")}</p>`:""}</button>`}).join("")}</div>`);
+  title("All courts",!N?"No games tonight":!S.started?"Games haven't started yet":S.last?"It's the last round":lineUp().length?`${lineUp().length} waiting in line`:"Tap one to see who's on it","Officers");foot("");
+  main(`<div class="tiles">${[1,2,3,4,5,6].map(c=>{const p=S&&S.courts[c],r=!p&&S&&S.next[c],x=p||r&&{players:r},mine=x&&x.players.includes(me)&&S.here[me];return`<button class="tile${mine?" mine":""}" data-court="${c}" ${x?"":"disabled"}><div><h2>${c}</h2><span>${mine?"You":r?"Starting soon":x?"":S&&S.open.includes(c)?S.last?"Done":"Open":"Not in use"}</span></div>${x?`<p>${x.players.filter(q=>S.here[q]).map(q=>`<img src="${ART.sprite(look(q),"f").toDataURL()}" alt="">`).join("")}</p>`:""}</button>`}).join("")}</div>`);
 }
+
+/* ---- the big screen: a laptop or tablet by the courts. It only shows things, so nobody has to touch it ---- */
+function vScreen(){
+  const qr=`<div class="qr">${$(WEB?"qr-web":"qr-claude").outerHTML.replace(/ (id|hidden)="[^"]*"/g,"")}</div>`,net=$("net").textContent,on=N&&S.started;
+  const head=(a,b,c)=>`<header><h1>${a}</h1><p>${esc(net||b||"")}</p>${c?`<span>Scan to join</span>${qr}`:""}<button class="side" data-tab="courts">Close</button></header>`;
+  const man=p=>{const k=nm(p).length;return`<span class="p"><img src="${ART.face(look(p))}" alt=""><b${k>9?` style="font-size:${Math.max(.6,8.9/k).toFixed(2)}em"`:""}>${esc(nm(p))}</b></span>`},list=(l,f)=>`<ol style="--l:${l.length>20?3:l.length>10?2:1}">${l.slice(0,36).map(p=>`<li><img src="${ART.face(look(p))}" alt=""><b>${esc(nm(p))}</b>${f?`<i>${f(p)}</i>`:""}</li>`).join("")}</ol>`;
+  let h;
+  if(on){
+    const cs=[...new Set([...S.open,...playing().map(s=>s.court)])].sort((a,b)=>a-b),q=S.last?[]:lineUp();
+    const card=c=>{const s=S.courts[c],nx=(S.next[c]||[]).map(p=>esc(nm(p)));
+      if(!s)return`<section class="${nx.length?"":"off"}"><h2>${c}</h2><p>${nx.length?"Starting soon":S.last?"Done":"Open"}</p>${nx.length?`<div class="soon">${S.next[c].map(man).join("")}</div>`:""}</section>`;
+      const i=cur(s),g=s.games[i];return`<section><h2>${c}</h2><p>${g.extra?"Extra game":`Game ${i+1} of ${s.games.filter(x=>!x.extra).length}`}${g.sit?`, ${esc(first(g.sit))} sits`:""}</p><div class="vs"><div>${g.a.map(man).join("")}</div><i></i><div>${g.b.map(man).join("")}</div></div>${nx.length?`<footer>Next: ${nx.join(", ")}</footer>`:""}</section>`};
+    const n=cs.length,w=innerWidth/innerHeight,cols=w<.7?1:w<1.1?2:n>4?3:n>1?2:1,spare=n%cols&&!S.last;      // an empty spot in the grid is a good place for the code
+    h=head(S.last?"Last round":"Now playing",`${here().length} here`,!spare&&!S.last&&cols>1)+`<main class="grid" style="--c:${cols};--r:${Math.ceil(n/cols)}">${cs.map(card).join("")}${spare?`<section class="join">${qr}<p>Scan to join</p></section>`:""}</main>`+(q.length?`<div class="line"><b>In line</b> ${q.slice(0,12).map(p=>esc(nm(p))).join(", ")}${q.length>12?` and ${q.length-12} more`:""}</div>`:"")}
+  else if(N)h=head("Check in",`${here().length} here so far`)+`<main class="two"><div class="scan">${qr}<h2>Scan, then tap your name</h2></div>${list(here().sort(by))}</main>`;
+  else{const l=SE.closed[SE.closed.length-1],now=l&&l.date===today(),g=now?climbs().g:null,top=now?Object.keys(g).filter(p=>D.players[p]&&g[p]>0).sort((a,b)=>g[b]-g[a]):Object.keys(D.players).filter(p=>nOf(p)>=E.MIN_GAMES).sort((a,b)=>rOf(b)-rOf(a));
+    h=head(now?"That's it for tonight":"Friday doubles",now?"Biggest climbs":top.length?"Standings":"No games right now")+`<main class="${top.length?"two":"one"}"><div class="scan">${qr}<h2>${now?"Scan for the full standings":"Scan to add yourself"}</h2></div>${top.length?list(top.slice(0,10),p=>now?sgn(g[p]):Math.round(rOf(p))):""}</main>`}
+  html($("screen"),h);
+}
+let lock=null;function awake(){if(tab==="screen"&&!document.hidden){if(navigator.wakeLock&&(!lock||lock.released))navigator.wakeLock.request("screen").then(l=>{lock=l},()=>{})}else if(lock&&tab!=="screen"){lock.release();lock=null}}   // don't let it go dark
+document.addEventListener("visibilitychange",awake);addEventListener("resize",()=>{if(tab==="screen")draw()});
 
 /* ---- where everyone goes next ---- */
 function vBoard(){
   const b=$("board"),s=board&&S&&S.sets[board];if(!s||!s.done){if(board!==hold)board=null;b.hidden=true;return}
-  const d=E.directions(S,s),G={up:[],stay:[],down:[],line:[]};d.list.forEach(x=>G[x.to]&&G[x.to].push(x));const kinds=["up","stay","down","line"].filter(k=>G[k].length),all=kinds.length===1&&kinds[0]==="stay";
-  const text=k=>{const c=G[k][0].court;return k==="up"?`Move up to court ${c}`:k==="down"?`Move down to court ${c}`:k==="line"?"Next in line":all?`All stay on court ${c}`:`Stay on court ${c}`};
-  html(b,`<header class="bar"><div><h1>${called===s.id?"Time to move":`Court ${s.court} is done`}</h1><p>${all?playing().length>1?"New partners. Go ahead and start.":"No other court is playing, so switch partners and keep going.":called===s.id||!d.with&&!d.hold?"Head over now.":!d.hold?`If you stay, start now. If you move, wait for court ${d.with} to finish.`:d.with?`Wait for court ${d.with} to finish, then go.`:"If you move, go now. If you stay, new players are coming."}</p></div>${s.players.includes(me)&&!called?`<button class="side" data-fix="${s.id}:${s.games.length-1}">Fix score</button>`:""}</header><main><section class="g${kinds.length}">${kinds.map(k=>`<div class="mv ${k}"><h2>${ARW[k]}${text(k)}</h2><div class="who n${G[k].length}">${G[k].map(x=>`<span class="one"><canvas class="pp" data-c="${look(x.p)}" data-m="still"></canvas><span class="${x.p===me?"you":""}">${you(x.p)}</span><small>${x.pts} points</small></span>`).join("")}</div></div>`).join("")}</section></main><footer><button class="go" data-ok>Got it</button>${d.again?`<button class="txt" data-solo="${s.court}">Don't wait, play again</button>`:""}</footer>`);if(b.hidden)$("toast").hidden=true;b.hidden=false;
+  const d=E.directions(S,s),G={up:[],stay:[],down:[],line:[],done:[]};d.list.forEach(x=>G[x.to]&&G[x.to].push(x));const kinds=["up","stay","down","line","done"].filter(k=>G[k].length),all=kinds.length===1&&kinds[0]==="stay";
+  const text=k=>{const c=G[k][0].court;return k==="up"?`Move up to court ${c}`:k==="down"?`Move down to court ${c}`:k==="line"?"Next in line":k==="done"?"All done for tonight":all?`All stay on court ${c}`:`Stay on court ${c}`};
+  html(b,`<header class="bar"><div><h1>${called===s.id?"Time to move":`Court ${s.court} is done`}</h1><p>${G.done.length?"That was the last round.":all?playing().length>1?"New partners. Go ahead and start.":"No other court is playing, so switch partners and keep going.":called===s.id||!d.with&&!d.hold?"Head over now.":!d.hold?`If you stay, start now. If you move, wait for court ${d.with} to finish.`:d.with?`Wait for court ${d.with} to finish, then go.`:"If you move, go now. If you stay, new players are coming."}</p></div>${s.players.includes(me)&&!called?`<button class="side" data-fix="${s.id}:${s.games.length-1}">Fix score</button>`:""}</header><main><section class="g${kinds.length}">${kinds.map(k=>`<div class="mv ${k}"><h2>${ARW[k]||ARW.line}${text(k)}</h2><div class="who n${G[k].length}">${G[k].map(x=>`<span class="one"><canvas class="pp" data-c="${look(x.p)}" data-m="still"></canvas><span class="${x.p===me?"you":""}">${you(x.p)}</span><small>${x.pts} points</small></span>`).join("")}</div></div>`).join("")}</section></main><footer><button class="go" data-ok>Got it</button>${d.again?`<button class="txt" data-solo="${s.court}">Don't wait, play again</button>`:""}</footer>`);if(b.hidden)$("toast").hidden=true;b.hidden=false;
 }
 function closeBoard(){saw(board);board=hold=null;if(restOf(me))life(3500);view=null;draw()}
 
@@ -109,11 +134,16 @@ function vRanks(){
 }
 
 /* ---- officers: a short menu, one job per page ---- */
-function posts(){
-  const o={};if(N&&!S.started)o.open=`Friday doubles check-in is open. ${here().length?here().length+" here already. ":""}Scan the sign at the courts or tap this:\n${LINK}`;
-  const last=SE.closed[SE.closed.length-1];let g={},when,n;
+// how far everyone's rating has moved tonight, or on the last finished night
+function climbs(){
+  const last=SE.closed[SE.closed.length-1],g={};let when,n;
   if(N&&S.log.length){when=N.date;n=S.log.length;S.log.forEach(x=>{for(const p in x.d)g[p]=(g[p]||0)+x.d[p]})}
   else if(!N&&last){when=last.date;n=last.games;for(const p in last.final){const h=SE.hist[p];if(h)g[p]=h[h.length-1]-h[h.length-2]}}
+  return{g,when,n};
+}
+function posts(){
+  const o={};if(N&&!S.started)o.open=`Friday doubles check-in is open. ${here().length?here().length+" here already. ":""}Scan the sign at the courts or tap this:\n${LINK}`;
+  const{g,when,n}=climbs();
   const ps=Object.keys(g).filter(p=>D.players[p]);if(ps.length>3){const up=ps.sort((a,b)=>g[b]-g[a]).slice(0,3),top=Object.keys(D.players).filter(p=>nOf(p)>=E.MIN_GAMES).sort((a,b)=>rOf(b)-rOf(a)).slice(0,3);
     o.recap=`${nice(when)}: ${ps.length} players, ${n} games.\n\nBiggest climbs\n${up.map(p=>`${nm(p)} ${sgn(g[p])}`).join("\n")}\n\nTop of the standings\n${top.map((p,i)=>`${i+1}. ${nm(p)} ${Math.round(rOf(p))}`).join("\n")}\n\nFull list: ${LINK}`}
   return o;
@@ -124,7 +154,8 @@ function vOfficer(){
   if(!unlocked){title("Officers","Enter the PIN","Back");main(`<div class="dots">${[0,1,2,3].map(i=>`<i class="${i<typed.length?"on":""}"></i>`).join("")}</div><div class="pad">${[1,2,3,4,5,6,7,8,9,"",0,"\u2190"].map(k=>k===""?"<span></span>":`<button data-key="${k}" ${k==="\u2190"?'aria-label="Delete"':""}>${k==="\u2190"?"Undo":k}</button>`).join("")}</div>`);foot("");return}
   if(!sec||!N&&["courts","extra","scores","here"].includes(sec)){sec=null;const v={courts:N?S.open.join(" "):"",extra:N?S.uneven==="five"?"Play as a fifth":"Wait in line":"",scores:N?S.log.length:"",here:N?here().length:""};
     title(N?"Tonight":"Officers",N?S.started?"Games are on":`${here().length} checked in`:nice(today()),"Back");
-    main(`<div class="list">${Object.keys(SEC).filter(k=>N||!(k in v)).map(k=>`<button class="li" data-sec="${k}"><b>${SEC[k]}</b><span>${v[k]??""}</span></button>`).join("")}${N&&S.started?'<button class="li" data-o="end"><b>End the night</b></button>':late?`<button class="li" data-o="end"><b>End last time</b><span>${esc(nice(late.N.date).replace(/^\w+, /,""))}</span></button>`:""}</div>`);
+    const row=k=>`<button class="li" data-sec="${k}"><b>${SEC[k]}</b><span>${v[k]??""}</span></button>`;
+    main(`<div class="list">${N?Object.keys(v).map(row).join(""):""}${N&&S.started?`<button class="li" data-o="last"><b>Last round</b><span>${S.last?"On":""}</span></button><button class="li" data-o="end"><b>End the night</b></button>`:late?`<button class="li" data-o="end"><b>End last time</b><span>${esc(nice(late.N.date).replace(/^\w+, /,""))}</span></button>`:""}${Object.keys(SEC).filter(k=>!(k in v)).map(k=>(k==="test"?'<button class="li" data-tab="screen"><b>Big screen</b></button>':"")+row(k)).join("")}</div>`);
     foot(!N?'<button class="go" data-o="open">Open check-in</button>':S.started?"":`<button class="go" data-o="start" ${here().length<4?"disabled":""}>${here().length<4?"Need at least 4 people":"Start the games"}</button>`);return}
   title(SEC[sec],"","Back");foot("");
   if(sec==="courts")main(`<p class="small">Tap to give a court up or take it back. Games in progress finish first.</p><div class="six">${[1,2,3,4,5,6].map(k=>`<button data-ct="${k}" aria-pressed="${S.open.includes(k)}" aria-label="Court ${k}">${k}</button>`).join("")}</div>`);
@@ -196,9 +227,12 @@ function closet(p,fresh){
   CLOSET.open({code:look(p),name:rec().name,mine:p===me,fresh,leave:go=>ask("Leave without saving?","Your changes won't be kept.","Leave",go),save:code=>act(()=>store.put("players/"+p,{...rec(),look:code}))});
 }
 function openMe(){
-  if(!D.players[me])return;const my=S?S.log.filter(g=>g.d[me]!=null):[],w=my.filter(g=>g.d[me]>0).length,fixable=myGames().length;
-  html($("me"),`<div class="id"><canvas class="pp" data-c="${look(me)}"></canvas><div><h2 id="mh">${esc(nm(me))}</h2><strong>${Math.round(rOf(me))}</strong><span class="dim">${my.length?`${w} won, ${my.length-w} lost tonight`:"Your rating"}</span></div></div><div class="gap"><button class="go" data-look>Change my player</button>${fixable?'<button class="alt" data-fixes>Fix a score</button>':""}${N?'<button class="alt" data-pick="other">Check in someone else</button>':""}${S&&S.here[me]?`<button class="alt" data-out="${esc(me)}">I'm leaving</button>`:""}<button class="alt" data-pick="me">I'm not ${esc(first(me))}</button><button class="txt" data-close>Close</button></div>`);if(!$("me").open)$("me").showModal();PEOPLE.scan();
+  if(!D.players[me])return;const w=tally(),fixable=myGames().length,mates=myMates();
+  html($("me"),`<div class="id"><canvas class="pp" data-c="${look(me)}"></canvas><div><h2 id="mh">${esc(nm(me))}</h2><strong>${Math.round(rOf(me))}</strong><span class="dim">${w?`${w[0]} won, ${w[1]} lost tonight`:"Your rating"}</span></div></div><div class="gap"><button class="go" data-look>Change my player</button>${fixable?'<button class="alt" data-fixes>Fix a score</button>':""}${mates.length?'<button class="alt" data-gone>Someone left</button>':N&&!(S&&S.last)?'<button class="alt" data-pick="other">Check in someone else</button>':""}${S&&S.here[me]?`<button class="alt" data-out="${esc(me)}">I'm leaving</button>`:""}<button class="alt" data-pick="me">I'm not ${esc(first(me))}</button><button class="txt" data-close>Close</button></div>`);if(!$("me").open)$("me").showModal();PEOPLE.scan();
 }
+// anyone can take someone off their own court, so nobody has to go find an officer
+const myMates=()=>{const s=S&&me&&(setOf(me)||restOf(me));return s?s.players.filter(p=>p!==me&&S.here[p]):[]};
+function openGone(){html($("me"),`<h2 id="mh">Who left?</h2><div class="gap">${myMates().map(p=>`<button class="alt" data-out="${esc(p)}">${esc(nm(p))}</button>`).join("")}<button class="txt" data-close>Cancel</button></div>`);$("me").showModal()}
 // the games this phone can fix: the court I'm on, and the one I just left
 const myGames=()=>S&&me?[...new Set([setOf(me),restOf(me),S.sets[prevOf(me)]])].filter(Boolean).flatMap(s=>s.games.filter(g=>g.sa!=null)).sort((a,b)=>b.t-a.t).slice(0,5):[];
 function openFixes(){html($("me"),`<h2 id="mh">Which game?</h2>${myGames().map(scoreRow).join("")}<button class="txt" data-close>Cancel</button>`);$("me").showModal()}
@@ -208,13 +242,14 @@ const O={
   open:()=>act(async()=>{if(late)await finish(late);const day="n"+today().replace(/-/g,"");let id=day,i=0;while(D.nights[id])id=day+"abcdefghijkl"[i++];   // named by the date, so two officers tapping at once open the same night
     await store.put("nights/"+id,{date:today(),t:store.now(),courts:[1,2,3,4,5],uneven:"five",v:3})},"Check-in is open"),
   start:()=>act(()=>ev({ty:"start"}),"Games on!"),
+  last:()=>S.last?ask("Keep playing?","Open courts fill up again and people get sent to new games.","Keep playing",()=>act(()=>ev({ty:"courts",on:S.open,last:false}),"Back on")):ask("Call the last round?","Everyone finishes the games on their court. Nobody gets sent to a new one.","Last round",()=>act(()=>ev({ty:"courts",on:S.open,last:true}),"Last round is on")),
   end:()=>ask("End the night?",N?"Scores lock and ratings carry to next Friday. Games in progress won't count.":"Scores lock and ratings carry over.","End the night",()=>act(()=>finish(N?{N,S}:late),"Night saved")),
   auto:()=>tool(async()=>{const todo=playing().map(s=>{const i=cur(s);return[s,i,E.guess(S.r,s.games[i],Math.random)]});for(const[s,i,[a,b]]of todo){await ev({ty:"score",s:s.id,g:i,k:E.keyOf(s.games[i]),a,b})}},"Every court scored"),
   fillin:()=>tool(async()=>{for(const p of Object.keys(D.players).filter(p=>!S.here[p]&&p!==me).slice(0,20))await ev({ty:"in",p})},"Checked in"),
   sample:()=>{const fb=store.kind==="firebase";if(fb&&N&&!N.id.startsWith("sample")){toast("End tonight first.");return}const f=()=>tool(async()=>{const x=sampleClub(Date.now()),had=D.players;for(const p in x.players)if(had[p]&&had[p].look)x.players[p].look=had[p].look;await store.clear();await store.load(x)},"Tap a name to begin");fb||Object.keys(D.players).length&&store.kind!=="local"?ask("Load the pretend club?",fb?"Everyone who opens the site will see 24 made-up players and a night in progress. Clear them when you're done testing.":"This replaces everything here with 24 made-up players and a night in progress. Characters people built are kept.","Load it",f):f()},
   wipe:()=>store.kind==="firebase"?ask("Clear the pretend club?","The made-up players and their games are deleted. Real people and real nights stay.","Clear them",()=>tool(()=>store.clear(),"Cleared")):ask("Clear everything?","Every player, night and score is deleted. This can't be undone.","Clear everything",()=>tool(()=>store.clear(),"Cleared"))
 };
-const go=t=>{tab=t;picking=null;view=null;draft=null;sec=null;$("main").scrollTop=0;history.replaceState(null,"","#"+t);draw()};
+const go=t=>{tab=t;picking=null;view=null;draft=null;sec=null;$("main").scrollTop=0;history.replaceState(null,"","#"+t);draw();awake()};
 const redraw=()=>{$("main").scrollTop=0;draw()};
 document.addEventListener("click",e=>{
   if(e.target.nodeName==="DIALOG"){e.target.close();return}
@@ -222,6 +257,7 @@ document.addEventListener("click",e=>{
   if(b.closest("#me")||has("close"))b.closest("dialog").close();
   if(has("look"))closet(me);
   else if(has("fixes"))openFixes();
+  else if(has("gone"))openGone();
   else if(d.lv){const[lv,p]=d.lv.split(":");act(()=>store.put("players/"+p,{...D.players[p],level:lv})).then(ok=>ok&&checkIn(p))}
   else if(d.tab)go(d.tab);
   else if(b.id==="corner"){const k=d.act;if(k==="me")openMe();else if(k==="officer")go("officer");else if(picking){picking=null;redraw()}else if(draft&&draft.win){draft.win=null;draft.pts=null;redraw()}else if(tab==="officer"){if(sec){sec=null;redraw()}else go("courts")}else{view=null;draft=null;redraw()}}
@@ -234,7 +270,7 @@ document.addEventListener("click",e=>{
   else if(d.name)checkIn(d.name,picking==="other");
   else if(d.in)checkIn(d.in);
   else if(d.pick){tab="play";picking=d.pick;$("find").value="";redraw()}
-  else if(d.out){const p=d.out;ask(p===me?"Leaving for the night?":nm(p)+" left?","The next person in line takes the spot. Finished games still count.","Yes",()=>act(()=>ev({ty:"out",p}),nm(p)+" is checked out"))}
+  else if(d.out){const p=d.out;ask(p===me?"Leaving for the night?":nm(p)+" left?",S.last?"Finished games still count.":"The next person in line takes the spot. Finished games still count.","Yes",()=>act(()=>ev({ty:"out",p}),nm(p)+" is checked out"))}
   else if(d.fix){const[s,g]=d.fix.split(":");openFix(s,+g)}
   else if(d.fw){fx.win=d.fw;drawFix()}
   else if(d.fp){fx.pts=+d.fp;drawFix()}
@@ -243,7 +279,7 @@ document.addEventListener("click",e=>{
   else if(has("save"))saveScore();
   else if(d.sec){sec=d.sec;redraw()}
   else if(d.u)act(()=>ev({ty:"uneven",v:d.u}));
-  else if(d.ct){const k=+d.ct,on=S.open.includes(k)?S.open.filter(c=>c!==k):[...S.open,k].sort();on.length?act(()=>ev({ty:"courts",on})):toast("Keep at least one court.")}
+  else if(d.ct){const k=+d.ct,on=S.open.includes(k)?S.open.filter(c=>c!==k):[...S.open,k].sort();on.length?act(()=>ev({ty:"courts",on,last:S.last})):toast("Keep at least one court.")}
   else if(d.key){if(d.key==="\u2190")typed=typed.slice(0,-1);else typed+=d.key;if(typed.length===4){if(typed===PIN)unlocked=true;else toast("That's not the PIN.");typed=""}draw()}
   else if(d.copy){const t=posts()[d.copy];navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>toast("Copied. Paste it in GroupMe."),()=>toast("Couldn't copy. Press and hold the text instead."))}
   else if(has("addall")){const l=parseNames();tool(async()=>{for(const x of l)await store.put("players/p"+rid(),x);$("paste").value=""},l.length+" added to the list")}

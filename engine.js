@@ -1,7 +1,7 @@
 /* Friday doubles engine: no page code, no database code.
    State is rebuilt by replaying the night's events in time order, so every phone
    works out the same courts. Event types:
-   in, out {p} · start · courts {on:[court numbers]} · uneven {v:"five"|"wait"} · go {c: court that shouldn't wait}
+   in, out {p} · start · courts {on:[court numbers], last: it's the last round} · uneven {v:"five"|"wait"} · go {c: court that shouldn't wait}
    score, fix {s, g, k, a, b}   (set id, game index, player key, points for each team)
 
    Moving between courts: court 1 is the top court. Every time a court finishes, some of the group moves:
@@ -65,22 +65,22 @@
   }
   /* Where everyone on a finished court goes. It's known the moment the last score is in, and it doesn't change:
      {with: the court the movers are waiting on, or null, hold: is the home court still short of people,
-      again: can this group choose to play on instead, list: [{p, pts, to: up|stay|down|line|gone, court}]} */
+      again: can this group choose to play on instead, list: [{p, pts, to: up|stay|down|line|done|gone, court}]} */
   function directions(st, set) {
     const v = points(set), at = p => { if (set.next[p] != null) return set.next[p]; for (const c in st.next) if (st.next[c].includes(p) && st.lastSet[p] === set.id) return +c; return null; };
     const list = order(set, st.r).map(p => {
-      const c = at(p); return { p, pts: v[p].pts, court: c, to: !st.here[p] ? "gone" : c == null ? "line" : c === set.court ? "stay" : c < set.court ? "up" : "down" };
+      const c = at(p); return { p, pts: v[p].pts, court: c, to: !st.here[p] ? "gone" : c == null ? (st.last ? "done" : "line") : c === set.court ? "stay" : c < set.court ? "up" : "down" };
     });
     const off = list.filter(x => x.court != null && set.next[x.p] == null), far = off.find(x => x.court !== set.court && st.courts[x.court]);
     return { with: far ? far.court : null, hold: off.some(x => x.court === set.court), again: canStay(st, set), list };
   }
   // a finished group can only decide to play on while all of them are still waiting
-  const canStay = (st, set) => !st.courts[set.court] && set.players.length > 3 && set.players.every(p => st.here[p] && st.queue.includes(p) && st.lastSet[p] === set.id) && (st.next[set.court] || []).every(p => set.players.includes(p));
+  const canStay = (st, set) => !st.last && !st.courts[set.court] && set.players.length > 3 && set.players.every(p => st.here[p] && st.queue.includes(p) && st.lastSet[p] === set.id) && (st.next[set.court] || []).every(p => set.players.includes(p));
   const courtList = c => Array.isArray(c) ? c : Array.from({ length: c || 5 }, (_, i) => i + 1);
 
   function replay(night, base, events) {
     const st = {
-      started: false, open: courtList(night.courts), next: {}, circle: {}, court: {}, uneven: night.uneven || "five",
+      started: false, last: false, open: courtList(night.courts), next: {}, circle: {}, court: {}, uneven: night.uneven || "five",
       here: {}, queue: [], courts: {}, sets: {}, log: [], games: {}, count: {}, together: {}, lastSet: {}, skips: {},
       lastT: 0
     };
@@ -139,7 +139,7 @@
     // Is it worth one more game? Only when nobody else is waiting and every other court is still two games or more from done.
     const near = q => q.filter(s => left(s) < 2 && !st.next[s.court]);
     const room = set => Object.keys(st.here).length < 4 * (on().filter(s => s !== set).length + 2) ? [] : empty().filter(c => c !== set.court && !st.next[c]);   // an unused court there are enough people for
-    const extra = set => set.players.length > 3 && (set.extra || 0) < EXTRA && st.open.includes(set.court) && !st.next[set.court] && !line().length && !short().length && !room(set).length && others(set).length && Math.min(...others(set).map(left)) > 1;
+    const extra = set => !st.last && set.players.length > 3 && (set.extra || 0) < EXTRA && st.open.includes(set.court) && !st.next[set.court] && !line().length && !short().length && !room(set).length && others(set).length && Math.min(...others(set).map(left)) > 1;
 
     // a court just finished: decide who stays and who goes, and where
     function split(set) {
@@ -166,7 +166,7 @@
     }
 
     function fill(t, force) {
-      if (!st.started) return;
+      if (!st.started || st.last) return;                // last round: courts finish what they're playing and nobody new goes on
       const five = st.uneven === "five";
       if (force) {                                       // "don't wait, play again"
         const set = Object.values(st.sets).filter(s => s.done && s.court === force && canStay(st, s)).pop();
@@ -226,7 +226,7 @@
       set.done = true; st.courts[set.court] = null; just = set;
       const back = set.players.filter(p => st.here[p]);
       back.sort((x, y) => st.games[x] - st.games[y]);
-      st.queue.push(...back); if (st.started) split(set);
+      st.queue.push(...back); if (st.started && !st.last) split(set);
     }
 
     const evs = [...events].sort((x, y) => x.t - y.t || (x.id < y.id ? -1 : 1));
@@ -248,7 +248,7 @@
         if (!set) continue;
         const done = set.games.filter(g => g.sa != null);
         // next in line takes the spot. If nobody is in line, a court of four borrows someone who is waiting to move
-        const sub = line()[0] || (set.players.length === 4 ? (st.next[set.court] || [])[0] || short().flatMap(c => st.next[c])[0] || st.queue[0] : null);
+        const sub = st.last ? null : line()[0] || (set.players.length === 4 ? (st.next[set.court] || [])[0] || short().flatMap(c => st.next[c])[0] || st.queue[0] : null);
         if (sub) {
           st.queue = st.queue.filter(p => p !== sub); st.skips[sub] = 0; st.lastSet[sub] = set.id; set.from[sub] = st.court[sub] || 0; st.court[sub] = set.court;
           set.players = set.players.map(p => p === e.p ? sub : p);
@@ -269,7 +269,7 @@
         }
         fill(e.t);
       } else if (e.ty === "start") { if (!st.started) { st.started = true; fill(e.t); } }
-      else if (e.ty === "courts") { st.open = Array.isArray(e.on) ? e.on.filter(c => c >= 1 && c <= MAXC) : courtList(e.n); fill(e.t); }
+      else if (e.ty === "courts") { st.open = Array.isArray(e.on) ? e.on.filter(c => c >= 1 && c <= MAXC) : courtList(e.n); if (st.last = !!e.last) st.next = {}; fill(e.t); }
       else if (e.ty === "uneven") { st.uneven = e.v === "wait" ? "wait" : "five"; }
       else if (e.ty === "go") fill(e.t, e.c);
       else if (e.ty === "score") {
