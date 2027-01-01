@@ -37,13 +37,31 @@
   async function firebase(cfg, cb) {
     await script("vendor/firebase-app-compat.js"); await script("vendor/firebase-database-compat.js");
     const db = root.firebase.initializeApp(cfg).database(), ref = p => db.ref("friday/" + p.replace(/^nights\/([^/]+)\/events\//, "events/$1/"));
-    const D = blank(); let night = null, off = null, got = 0, skew = 0; const say = () => got === 3 && cb.data(D), fail = () => cb.note("The database refused that. Check its rules.");
-    db.ref(".info/serverTimeOffset").on("value", s => { skew = s.val() || 0; }); let was = false;
-    db.ref(".info/connected").on("value", s => { if (s.val()) { was = true; cb.note(""); } else if (was) cb.note("No signal. Scores will send when you're back online."); });
-    setTimeout(() => { if (got !== 3) cb.note("Still connecting…"); }, 8000);
+    const D = blank(); let night = null, off = null, got = 0, skew = 0, bad = false; const say = () => got === 3 && cb.data(D), fail = () => { bad = true; tell(); };
+    db.ref(".info/serverTimeOffset").on("value", s => { skew = s.val() || 0; });
+    // out: what this phone has sent that the database hasn't confirmed. It's kept through a reload, so a score entered with no signal isn't lost
+    let out = {}, live = false, was = false, lost = 0, said = ""; const t0 = Date.now(), keep = () => ls.set("fd-out", Object.keys(out).length ? JSON.stringify(out) : null);
+    try { out = JSON.parse(ls.get("fd-out")) || {}; } catch { }
+    function tell() {                                  // one line under the title, only when something has been wrong for a few seconds
+      const n = Date.now(), stuck = Object.values(out).some(x => n - x.at > 4000);
+      const m = bad ? "The database refused that. Check its rules." : was && !live ? (n - lost > 3000 ? "No signal. Scores will send when you're back online." : said) : got !== 3 ? (n - t0 > 8000 ? "Still connecting…" : "") : stuck ? "Slow signal. Still sending…" : "";
+      if (m !== said) cb.note(said = m);
+      if (live && Object.values(out).some(x => n - x.at > 9000)) fresh();
+    }
+    // a phone that slept or switched networks can sit on a dead connection that still looks fine. Start a new one, and whatever is waiting goes out again
+    let kicked = 0, slept = 0; function fresh() { if (Date.now() - kicked < 12000) return; kicked = Date.now(); db.goOffline(); db.goOnline(); }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) slept = Date.now(); else if (slept && Date.now() - slept > 20000) fresh(); });
+    setInterval(tell, 1000);
+    db.ref(".info/connected").on("value", s => { live = !!s.val(); if (live) was = true; else lost = Date.now(); tell(); });
+    const send = (p, d) => { const x = out[p] = { d, at: Date.now() }; keep(); const done = () => { if (out[p] === x) delete out[p]; keep(); tell(); }; return ref(p).set(d).then(done, e => { done(); throw e; }); };
+    for (const p in out) { if (Date.now() - out[p].at < 108e5) send(p, out[p].d).catch(() => { }); else delete out[p]; } keep();
     const take = (k, bit) => s => { D[k] = clean(s.val() || {}); if (k === "players") D[k] = people(D[k]); got |= bit; if (k === "nights") { const n = open(D.nights); if ((n && n.id) !== night) { if (off) off(); off = null; night = n && n.id; D.events = {}; if (night) { const id = night, r = ref("events/" + id), f = r.on("value", v => { D.events = { [id]: clean(v.val() || {}) }; say(); }, fail); off = () => r.off("value", f); } } } say(); };
     ref("players").on("value", take("players", 1), fail); ref("nights").on("value", take("nights", 2), fail);
-    return { kind: "firebase", now: () => Date.now() + skew, put: (p, d) => ref(p).set(d), del: p => ref(p).remove(), // real people and finished nights can't be deleted from the site, only the pretend club can
+    return { kind: "firebase", now: () => Date.now() + skew,
+      // the database stamps each event with the moment it arrives. A score that shows up late goes last, so it can't change where people were already told to go
+      stamp: () => ({ ".sv": "timestamp" }),
+      // with no signal the change is queued, so don't keep the screen waiting for an answer
+      put(p, d) { const s = send(p, d); s.catch(() => { }); return Promise.race([s, new Promise(r => setTimeout(r, 2000))]); }, del: p => ref(p).remove(), // real people and finished nights can't be deleted from the site, only the pretend club can
       clear() { const o = { "events/sampletonight": null }; for (const p in D.players) if (D.players[p].sample) o["players/" + p] = null; for (const n in D.nights) if (n.startsWith("sample")) o["nights/" + n] = null; return db.ref("friday").update(o); },
       load(x) { const o = {}; for (const k of ["players", "nights", "events"]) for (const i in x[k]) o[k + "/" + i] = x[k][i]; return db.ref("friday").update(o); } };
   }

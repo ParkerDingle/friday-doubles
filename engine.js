@@ -230,6 +230,11 @@
     }
 
     const evs = [...events].sort((x, y) => x.t - y.t || (x.id < y.id ? -1 : 1));
+    // a score that's fixed right away, before anything else happens, counts as if it was entered right the first time, so the moves are right too
+    evs.forEach((e, i) => {
+      if (e.ty !== "fix" || !validScore(e.a, e.b)) return; let j = i; const same = x => x && (x.ty === "score" || x.ty === "fix") && x.s === e.s && x.g === e.g;
+      while (same(evs[j - 1])) j--; for (; j < i; j++) if (evs[j].ty === "score" && evs[j].k === e.k && e.t - evs[j].t < 9e4) { evs[j] = { ...evs[j], a: e.a, b: e.b }; break; }
+    });
     for (const e of evs) {
       st.lastT = e.t; just = null;
       if (e.ty === "in") {
