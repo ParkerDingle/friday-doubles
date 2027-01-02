@@ -29,14 +29,14 @@
     const day = d => { const x = new Date(now); x.setDate(x.getDate() - ((x.getDay() + 2) % 7 || 7) - 7 * (d + 1)); return x; };
     const iso = x => x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
     for (let k = 2; k >= 0; k--) {
-      const d = day(k), night = { date: iso(d), t: d.getTime(), courts: 5, uneven: "five", v: 3, sample: true };
+      const d = day(k), night = { date: iso(d), t: d.getTime(), courts: 5, uneven: "five", v: 4, sample: true };
       const who = ids.filter(() => rand() < 0.86), { S } = play("x", night, who, night.t, 11, false);
       night.final = {}; who.forEach(p => { night.final[p] = { r: Math.round(S.r[p] * 10) / 10, g: S.n[p] }; });
       night.games = S.log.length; nights["sample" + (3 - k)] = night;
     }
-    const id = "sampletonight", night = { date: iso(new Date(now)), t: now, courts: 5, uneven: "five", v: 3, sample: true };
+    const id = "sampletonight", night = { date: iso(new Date(now)), t: now, courts: 5, uneven: "five", v: 4, sample: true };
     // three people have just walked in and court 5 is free, so whoever tries this out gets a game right away
-    const late = ["s08", "s13", "s17"], who = ids.filter(p => !["s01", "s18", ...late].includes(p));
+    const late = ["s08", "s13", "s17"], who = ids.filter(p => !["s01", "s18", "s22", "s23", "s24", ...late].includes(p));
     const { evs } = play(id, night, who, 0, 5, true); let lt = evs[evs.length - 1].t;
     late.forEach((p, i) => evs.push({ id: "z" + i, t: lt += 9000, ty: "in", p }));
     const shift = now - 60000 - evs[evs.length - 1].t; evs.forEach(e => { e.t += shift; });

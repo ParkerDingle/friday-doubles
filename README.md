@@ -9,7 +9,7 @@ A phone web app for the Pickleball Club's Friday doubles. Scan the QR code, buil
 1. An officer opens check-in. Everyone scans the same code and taps their name.
 2. The app makes every game. Groups of four play three games to 11, so everyone partners with everyone. A group of five plays five games and takes turns sitting.
 3. Anyone on the court taps who won and what the other team scored.
-4. When a court finishes, one phone shows the whole group where to go. The highest point totals move up or the lowest move down, and at least one person always moves. Court 1 is the top court. If every other court has only just started, the group gets an extra game first. It counts for ratings but not for who moves.
+4. When a court finishes, one phone shows the whole group where to go. Whoever scored the most moves up a court, whoever scored the least moves down one, and everyone else stays. Court 1 is the top court, so nobody moves up from it, and nobody moves down from the bottom one. A court starts again once the people from the courts next to it arrive. If one of those still has two or more games to go, the group plays an extra game while it waits. That counts for ratings but not for who moves.
 5. Standings update after every game, by rating and by most improved.
 6. Near the end, an officer taps **Last round**. Courts finish their games and nobody gets sent to a new one. Then **End the night** locks the scores.
 

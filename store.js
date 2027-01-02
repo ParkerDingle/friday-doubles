@@ -6,7 +6,7 @@
 (function (root) {
   const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } } };
   const blank = () => ({ players: {}, nights: {}, events: {} });
-  const open = nights => Object.entries(nights).filter(([, n]) => !n.final && n.v === 3).map(([id, n]) => ({ id, ...n })).sort((a, b) => a.t - b.t)[0] || null;
+  const open = nights => Object.entries(nights).filter(([, n]) => !n.final && n.v === 4).map(([id, n]) => ({ id, ...n })).sort((a, b) => a.t - b.t)[0] || null;
   const pool = async (list, f) => { let i = 0; await Promise.all([0, 1, 2, 3].map(async () => { while (i < list.length) await f(list[i++]); })); };
 
   function local(cb) {
@@ -51,6 +51,8 @@
     // a phone that slept or switched networks can sit on a dead connection that still looks fine. Start a new one, and whatever is waiting goes out again
     let kicked = 0, slept = 0; function fresh() { if (Date.now() - kicked < 12000) return; kicked = Date.now(); db.goOffline(); db.goOnline(); }
     document.addEventListener("visibilitychange", () => { if (document.hidden) slept = Date.now(); else if (slept && Date.now() - slept > 20000) fresh(); });
+    // and one that has nothing to send would never notice, so while a night is on, ask for something tiny now and then
+    setInterval(() => { if (document.hidden || !live || !night) return; let back = false; const yes = () => { back = true; }; ref("ping").once("value").then(yes, yes); setTimeout(() => { if (!back && live) fresh(); }, 7000); }, 15000);
     setInterval(tell, 1000);
     db.ref(".info/connected").on("value", s => { live = !!s.val(); if (live) was = true; else lost = Date.now(); tell(); });
     const send = (p, d) => { const x = out[p] = { d, at: Date.now() }; keep(); const done = () => { if (out[p] === x) delete out[p]; keep(); tell(); }; return ref(p).set(d).then(done, e => { done(); throw e; }); };
