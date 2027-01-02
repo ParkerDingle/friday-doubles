@@ -13,6 +13,8 @@ A phone web app for the Pickleball Club's Friday doubles. Scan the QR code, buil
 5. Standings update after every game, by rating and by most improved.
 6. Near the end, an officer taps **Last round**. Courts finish their games and nobody gets sent to a new one. Then **End the night** locks the scores.
 
+**Moving people by hand:** in Officers, **Move people** shows every court. Hold someone and drag them onto another person to swap, or onto a court with room to send them there. Nothing changes for anyone until it's saved, and finished games still count.
+
 **Big screen:** open https://parkerdingle.github.io/friday-doubles/#screen on a laptop or tablet by the courts. It shows who's on every court, who's next and the code to scan.
 
 **Court signs:** print `court-signs.pdf` and tape one up at each court, in order.
@@ -26,6 +28,7 @@ A phone web app for the Pickleball Club's Friday doubles. Scan the QR code, buil
 | `people.js` | Animates the players on each screen |
 | `art.js` | The characters: every hairstyle, hat, suit, pet, dance move and pattern |
 | `closet.js` | The screen where people build their own player |
+| `drag.js` | Picking someone up and dropping them, by touch or mouse |
 | `store.js` | Saves the data: this phone only, or Firebase |
 | `config.js` | The address of the shared scores |
 | `sample.js` | The pretend club for trying it out. Every name is made up. |

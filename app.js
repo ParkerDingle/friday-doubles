@@ -21,7 +21,7 @@ const cur=s=>s.games.findIndex(g=>g.sa==null),nice=d=>{const[y,m,x]=d.split("-")
 const today=()=>{const x=new Date();return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
 const by=(a,b)=>nm(a)<nm(b)?-1:1,here=()=>S?Object.keys(S.here):[],playing=()=>S?Object.values(S.courts).filter(Boolean):[],left=s=>s.games.filter(g=>g.sa==null).length;
 const first=p=>nm(p).split(" ")[0],and=l=>l.length<2?l.join(""):l.slice(0,-1).join(", ")+" and "+l[l.length-1],pair=t=>and(t.map(p=>esc(first(p))));
-const setOf=p=>p&&playing().find(s=>s.players.includes(p)),told=(p,st=S)=>{for(const c in st.next)if(st.next[c].includes(p))return+c;return 0},restOf=p=>p&&S&&told(p)?S.sets[S.lastSet[p]]:null;   // told: the court someone has been sent to but isn't playing on yet
+const setOf=p=>p&&playing().find(s=>s.players.includes(p)),told=(p,st=S)=>{for(const c in st.next)if(st.next[c].includes(p))return+c;return 0},restOf=p=>{const s=p&&S&&told(p)&&S.sets[S.lastSet[p]];return s&&s.done&&s.players.includes(p)?s:null};   // told: the court someone has been sent to but isn't playing on yet
 const nth=n=>n+(["th","st","nd","rd"][n%10<4&&(n%100<11||n%100>13)?n%10:0]),html=(el,h)=>{if(el._h!==h){el._h=h;el.innerHTML=h}};
 const face=p=>`<img src="${ART.face(look(p))}" alt="">`,who=(p,m)=>`<canvas class="pp" data-c="${look(p)}" data-m="${m||"idle"}"></canvas>`,you=p=>p===me?"You":esc(nm(p)),rOf=p=>S?S.r[p]:SE.base[p].r,nOf=p=>S?S.n[p]:SE.base[p].g,upOf=p=>E.improved(SE.hist[p],rOf(p),!!S);
 const ARW={up:'<svg viewBox="0 0 10 10" shape-rendering="crispEdges" fill="currentColor"><path d="M4 0h2v1h1v1h1v1h1v1h1v2H7v4H3V6H0V4h1V3h1V2h1V1h1z"/></svg>',down:'<svg viewBox="0 0 10 10" shape-rendering="crispEdges" fill="currentColor"><path d="M4 10h2V9h1V8h1V7h1V6h1V4H7V0H3v4H0v2h1v1h1v1h1v1h1z"/></svg>',stay:'<svg viewBox="0 0 10 10" shape-rendering="crispEdges" fill="currentColor"><path d="M1 2h8v2H1zM1 6h8v2H1z"/></svg>',line:'<svg viewBox="0 0 10 10" shape-rendering="crispEdges" fill="currentColor"><path d="M2 1h2v8H2zM6 1h2v8H6z"/></svg>'};
@@ -43,14 +43,17 @@ function draw(){
   document.querySelectorAll("nav [data-tab]").forEach(b=>b.dataset.tab===tab?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
   $("pick").hidden=!pick;$("s-add").hidden=!add;$("s-sign").hidden=!sign;$("view").hidden=pick||add||sign;
   // the wait is over. Movers get the directions put back up, and people who stayed get a buzz, so nobody has to watch for it
-  const sent=old&&S&&me&&told(me,old),spot=sent&&setOf(me),now=spot&&!spot.filler&&spot,was=now&&old.sets[old.lastSet[me]];
+  const hand=old&&S&&me&&S.moved.length>old.moved.length&&S.moved[S.moved.length-1].who.includes(me);      // an officer just moved me
+  if(hand){const c=setOf(me),n=told(me);board=called=null;if(tab!=="officer")toast(`An officer moved you. ${c&&!c.filler?`You're on court ${c.court} now.`:n?`You're on court ${n} next.`:"You're in line."}`);navigator.vibrate&&navigator.vibrate([120,80,120])}
+  const sent=!hand&&old&&S&&me&&told(me,old),spot=sent&&setOf(me),now=spot&&!spot.filler&&spot,last=now&&old.sets[old.lastSet[me]],was=last&&last.players.includes(me)?last:null;
   if(spot&&spot.filler&&!old.sets[spot.id]&&!board)toast("One more game here while you wait.");
+  if(now&&!was&&!board){toast(`Time to play. You're on court ${now.court}.`);navigator.vibrate&&navigator.vibrate([120,80,120])}
   if(was&&!board&&!now.players.every(p=>was.players.includes(p))){
     if(now.court===was.court)toast("New players are here. Go ahead and start.");
     else if(tab==="play")board=called=was.id;else toast(`Time to move. You're on court ${now.court}.`);
     navigator.vibrate&&navigator.vibrate([120,80,120])}
   // a court that just finished puts its directions up for everyone who was on it
-  if(S&&me&&tab==="play"&&!board){const s=restOf(me)||(setOf(me)&&cur(setOf(me))===0?S.sets[prevOf(me)]:null)||(S.queue.includes(me)&&!setOf(me)?S.sets[S.lastSet[me]]:null);if(s&&s.done&&!seen.includes(s.id)&&store.now()-s.t<6e5)board=s.id}
+  if(S&&me&&tab==="play"&&!board){const s=restOf(me)||(setOf(me)&&cur(setOf(me))===0?S.sets[prevOf(me)]:null)||(S.queue.includes(me)&&!setOf(me)?S.sets[S.lastSet[me]]:null);if(s&&s.done&&s.players.includes(me)&&!seen.includes(s.id)&&store.now()-s.t<6e5)board=s.id}
   if(tab==="courts"&&view&&!(S&&S.courts[view]))view=null;
   const s=tab==="courts"?view&&S.courts[view]:tab==="play"&&!pick&&S?setOf(me):null;
   const nn=!!(s&&draft&&draft.win&&draft.s===s.id);document.querySelector("nav").hidden=nn;$("foot").classList.toggle("last",nn);
@@ -66,6 +69,7 @@ const goes=x=>!x?"Hang tight":x.to==="up"?`Move up to court ${x.court}`:x.to==="
 function vCourt(s){
   const i=cur(s),g=s.games[i],flip=g.a.includes(me),far=flip?"b":"a",near=flip?"a":"b",k=E.keyOf(g),back=tab==="courts"?"Back":"me";
   if(draft&&draft.win&&!draft.sent&&draft.s===s.id&&draft.g<i){const x=s.games[draft.g];toast(`Someone already entered that one, ${Math.max(x.sa,x.sb)} to ${Math.min(x.sa,x.sb)}.`)}      // my teammate was quicker
+  if(draft&&draft.win&&draft.s===s.id&&draft.g===i&&draft.k!==k)toast("The teams on this court just changed.");
   if(!draft||draft.s!==s.id||draft.g!==i||draft.k!==k)draft={s:s.id,g:i,k,win:null,pts:null};const d=draft;
   if(!d.win){
     const then=s.filler&&restOf(me)&&s.players.includes(me)?E.directions(S,restOf(me)).list.find(x=>x.p===me):null;
@@ -88,6 +92,7 @@ function vWait(any){
   if(!S.here[me]){title("Ready to play?",`${here().length} here so far`,"me");foot(`<button class="go" data-in="${esc(me)}">I'm here</button>`);return}
   foot("");if(!S.started){title("You're in","Games start soon. Your court will show up here.","me");return}
   const st=restOf(me);if(st){const d=E.directions(S,st),x=d.list.find(z=>z.p===me),on=S.courts[x.court];title(goes(x),x.to==="stay"?d.wait.length?`New people come when ${waits(d.wait)}.`:"New people are on their way.":on&&!on.filler?`Wait for court ${x.court} to finish.`:"Go on over. More people are coming.","me");foot(`<button class="alt" data-board="${st.id}">See where everyone goes</button>`);return}
+  const to=told(me);if(to){const c=S.courts[to],w=S.wait[to]||[];title(`You're on court ${to} next`,c&&!c.filler?`Wait for court ${to} to finish.`:w.length?`Wait for ${courts(w)} to finish.`:"Go on over. More people are coming.","me");return}
   const q=lineUp(),i=q.indexOf(me),soon=playing().sort((a,b)=>left(a)-left(b))[0];title(i===0?"You're next":`You're ${nth(i+1)} in line`,soon?`Court ${soon.court} should open first.`:`Waiting for ${Math.max(1,4-q.length)} more.`,"me");
 }
 function vCourts(){
@@ -157,15 +162,41 @@ function posts(){
     o.recap=`${nice(when)}: ${ps.length} players, ${n} games.\n\nBiggest climbs\n${up.map(p=>`${nm(p)} ${sgn(g[p])}`).join("\n")}\n\nTop of the standings\n${top.map((p,i)=>`${i+1}. ${nm(p)} ${Math.round(rOf(p))}`).join("\n")}\n\nFull list: ${LINK}`}
   return o;
 }
-const SEC={courts:"Courts",extra:"Extra players",scores:"Scores",here:"Who's here",add:"Add members",posts:"GroupMe posts",sign:"Court sign",test:"Testing"};
+/* ---- an officer moving people by hand. Nothing changes for anyone until it's saved ---- */
+let ops=[],held=null;                                    // the moves so far, and whoever was tapped
+function vMove(){
+  if(DRAG.busy())return;
+  let L=E.arrange(S,ops);if(ops.length&&!L.who.length)ops=[];                  // everyone's back where they started
+  const bad=Object.keys(L.bad)[0],need=bad&&4-L.bad[bad]-(L.on[bad]?0:(S.wait[bad]||[]).length);
+  title("Move people",held?`Tap who ${esc(first(held))} swaps with`:"Hold and drag to swap people","Back");
+  const chip=(p,x)=>p?`<button class="man${p===held?" held":""}${L.who.includes(p)?" new":""}" data-man="${esc(p)}" aria-pressed="${p===held}"><img src="${ART.face(look(p))}" alt=""><b${nm(p).length>(x?8:11)?` style="font-size:${Math.max(.68,(x?8.4:11.4)/nm(p).length).toFixed(2)}em"`:""}>${esc(nm(p))}</b>${x?`<small>${x}</small>`:""}</button>`:'<span class="man none">Open spot</span>';
+  const block=(k,name,label,body,play)=>`<section class="mc${play?" play":""}" data-spot="${k}"><h2>${name}</h2><div><p>${label}</p>${body}</div></section>`,men=l=>l&&l.length?`<div class="men">${l.map(p=>chip(p)).join("")}</div>`:"";
+  const cs=[...new Set([...S.open,...Object.keys(L.on).map(Number)])].sort((a,b)=>a-b).filter(c=>L.on[c]||!S.last);
+  main(`<div class="mcs">${cs.map(c=>{const o=L.on[c],nx=L.next[c];
+    if(!o){const w=S.wait[c]||[];return block("#"+c,c,nx&&nx.length?w.length?`Next up. Waiting for ${courts(w)}`:"Starting soon":"Open. Needs four people",men(nx))}
+    const s=S.courts[c],g=s.games[cur(s)];
+    return block("#"+c,c,g.extra?"Extra game":`Game ${cur(s)+1} of ${s.games.filter(x=>!x.extra).length}`,`<div class="men">${[0,2,1,3].map(i=>chip(o[i])).join("")}${o[4]?chip(o[4],L.was[c].length>4?"sits":"fifth"):""}</div>${nx&&nx.length?`<p class="nx">Next on this court</p>${men(nx)}`:""}`,true)}).join("")}${block("#line","","In line",men(L.line)||'<p class="dim">Nobody</p>')}</div>`);
+  foot(ops.length?`<button class="go" data-mvsave ${L.ok&&!busy?"":"disabled"}>${bad?`Court ${bad} needs ${need} more`:"Save"}</button><button class="txt" data-mvundo>Undo</button>`:"");
+}
+function moveTo(a,b){                                     // b is a person, a court like #3, or #line
+  held=null;if(a&&b&&a!==b&&S){const at=x=>JSON.stringify([x.on,x.next,x.line]),op=a+":"+b;
+    if(at(E.arrange(S,[...ops,op]))!==at(E.arrange(S,ops)))ops.push(op);else if(/^#\d/.test(b))toast(`Court ${b.slice(1)} is full. Drop them on someone to swap.`)}
+  draw();
+}
+async function saveMoves(){
+  const mv=ops,n=S.moved.length;busy=true;draw();const ok=await act(()=>ev({ty:"go",mv}));busy=false;
+  if(ok){ops=[];held=null;toast(S&&S.moved.length>n?"Saved. Their phones show it now.":"The courts changed while you were moving people. Take another look.")}draw();
+}
+const SEC={courts:"Courts",move:"Move people",extra:"Extra players",scores:"Scores",here:"Who's here",add:"Add members",posts:"GroupMe posts",sign:"Court sign",test:"Testing"};
 function vOfficer(){
   const dis=busy?"disabled":"";
   if(!unlocked){title("Officers","Enter the PIN","Back");main(`<div class="dots">${[0,1,2,3].map(i=>`<i class="${i<typed.length?"on":""}"></i>`).join("")}</div><div class="pad">${[1,2,3,4,5,6,7,8,9,"",0,"\u2190"].map(k=>k===""?"<span></span>":`<button data-key="${k}" ${k==="\u2190"?'aria-label="Delete"':""}>${k==="\u2190"?"Undo":k}</button>`).join("")}</div>`);foot("");return}
-  if(!sec||!N&&["courts","extra","scores","here"].includes(sec)){sec=null;const v={courts:N?S.open.join(" "):"",extra:N?S.uneven==="five"?"Play as a fifth":"Wait in line":"",scores:N?S.log.length:"",here:N?here().length:""};
+  if(!sec||!N&&["courts","extra","scores","here"].includes(sec)||sec==="move"&&!(S&&S.started)){sec=null;ops=[];held=null;const v={courts:N?S.open.join(" "):"",move:"",extra:N?S.uneven==="five"?"Play as a fifth":"Wait in line":"",scores:N?S.log.length:"",here:N?here().length:""};
     title(N?"Tonight":"Officers",N?S.started?"Games are on":`${here().length} checked in`:nice(today()),"Back");
     const row=k=>`<button class="li" data-sec="${k}"><b>${SEC[k]}</b><span>${v[k]??""}</span></button>`;
-    main(`<div class="list">${N?Object.keys(v).map(row).join(""):""}${N&&S.started?`<button class="li" data-o="last"><b>Last round</b><span>${S.last?"On":""}</span></button><button class="li" data-o="end"><b>End the night</b></button>`:late?`<button class="li" data-o="end"><b>End last time</b><span>${esc(nice(late.N.date).replace(/^\w+, /,""))}</span></button>`:""}${Object.keys(SEC).filter(k=>!(k in v)).map(k=>(k==="test"?'<button class="li" data-tab="screen"><b>Big screen</b></button>':"")+row(k)).join("")}</div>`);
+    main(`<div class="list">${N?Object.keys(v).filter(k=>k!=="move"||S.started).map(row).join(""):""}${N&&S.started?`<button class="li" data-o="last"><b>Last round</b><span>${S.last?"On":""}</span></button><button class="li" data-o="end"><b>End the night</b></button>`:late?`<button class="li" data-o="end"><b>End last time</b><span>${esc(nice(late.N.date).replace(/^\w+, /,""))}</span></button>`:""}${Object.keys(SEC).filter(k=>!(k in v)).map(k=>(k==="test"?'<button class="li" data-tab="screen"><b>Big screen</b></button>':"")+row(k)).join("")}</div>`);
     foot(!N?'<button class="go" data-o="open">Open check-in</button>':S.started?"":`<button class="go" data-o="start" ${here().length<4?"disabled":""}>${here().length<4?"Need at least 4 people":"Start the games"}</button>`);return}
+  if(sec==="move"){vMove();return}
   title(SEC[sec],"","Back");foot("");
   if(sec==="courts")main(`<p class="small">Tap to give a court up or take it back. Games in progress finish first.</p><div class="six">${[1,2,3,4,5,6].map(k=>`<button data-ct="${k}" aria-pressed="${S.open.includes(k)}" aria-label="Court ${k}">${k}</button>`).join("")}</div>`);
   else if(sec==="extra")main(`<p class="small">Only four play at once. What should extra people do?</p><button class="op" data-u="five" aria-pressed="${S.uneven==="five"}"><b>Join a court as a fifth</b><span class="dim">They play five games and take turns sitting.</span></button><button class="op" data-u="wait" aria-pressed="${S.uneven==="wait"}"><b>Wait in line</b><span class="dim">They get the next open court.</span></button>`);
@@ -242,7 +273,7 @@ function openMe(){
 const myMates=()=>{const s=S&&me&&(setOf(me)||restOf(me));return s?s.players.filter(p=>p!==me&&S.here[p]):[]};
 function openGone(){html($("me"),`<h2 id="mh">Who left?</h2><div class="gap">${myMates().map(p=>`<button class="alt" data-out="${esc(p)}">${esc(nm(p))}</button>`).join("")}<button class="txt" data-close>Cancel</button></div>`);$("me").showModal()}
 // the games this phone can fix: the court I'm on, and the one I just left
-const myGames=()=>S&&me?Object.values(S.sets).filter(s=>s.players.includes(me)).flatMap(s=>s.games.filter(g=>g.sa!=null)).sort((a,b)=>b.t-a.t).slice(0,5):[];
+const myGames=()=>S&&me?Object.values(S.sets).flatMap(s=>s.games.filter(g=>g.sa!=null&&(s.players.includes(me)||g.d[me]!=null))).sort((a,b)=>b.t-a.t).slice(0,5):[];
 function openFixes(){html($("me"),`<h2 id="mh">Which game?</h2>${myGames().map(scoreRow).join("")}<button class="txt" data-close>Cancel</button>`);$("me").showModal()}
 async function tool(f,msg){busy=true;toast("One second\u2026");draw();await act(f,msg);busy=false;draw()}
 function finish(x){const f={},pl={};x.S.log.forEach(g=>Object.keys(g.d).forEach(p=>pl[p]=1));for(const p in pl)f[p]={r:Math.round(x.S.r[p]*10)/10,g:x.S.n[p]};const{id,...n}=x.N;return Object.keys(f).length?store.put("nights/"+id,{...n,final:f,games:x.S.log.length}):store.del("nights/"+id)}
@@ -261,14 +292,18 @@ const go=t=>{tab=t;picking=null;view=null;draft=null;sec=null;$("main").scrollTo
 const redraw=()=>{$("main").scrollTop=0;draw()};
 document.addEventListener("click",e=>{
   if(e.target.nodeName==="DIALOG"){e.target.close();return}
-  const b=e.target.closest("button");if(!b||b.disabled||b.closest("#closet"))return;const d=b.dataset,has=k=>k in d;
+  const b=e.target.closest("button");if(!b&&held&&sec==="move"&&tab==="officer"){const z=e.target.closest("[data-spot]");if(z)moveTo(held,z.dataset.spot);return}
+  if(!b||b.disabled||b.closest("#closet"))return;const d=b.dataset,has=k=>k in d;
   if(b.closest("#me")||has("close"))b.closest("dialog").close();
-  if(has("look"))closet(me);
+  if(has("man")){if(held&&held!==d.man)moveTo(held,d.man);else{held=held?null:d.man;draw()}}
+  else if(has("mvsave"))saveMoves();
+  else if(has("mvundo")){ops.pop();held=null;draw()}
+  else if(has("look"))closet(me);
   else if(has("fixes"))openFixes();
   else if(has("gone"))openGone();
   else if(d.lv){const[lv,p]=d.lv.split(":");act(()=>store.put("players/"+p,{...D.players[p],level:lv})).then(ok=>ok&&checkIn(p))}
   else if(d.tab)go(d.tab);
-  else if(b.id==="corner"){const k=d.act;if(k==="me")openMe();else if(k==="officer")go("officer");else if(picking){picking=null;redraw()}else if(draft&&draft.win){draft.win=null;draft.pts=null;redraw()}else if(tab==="officer"){if(sec){sec=null;redraw()}else go("courts")}else{view=null;draft=null;redraw()}}
+  else if(b.id==="corner"){const k=d.act;if(k==="me")openMe();else if(k==="officer")go("officer");else if(picking){picking=null;redraw()}else if(draft&&draft.win){draft.win=null;draft.pts=null;redraw()}else if(tab==="officer"){if(sec==="move"&&ops.length)ask("Leave without saving?","Nobody has been moved yet.","Leave",()=>{sec=null;redraw()},"Keep going");else if(sec){sec=null;redraw()}else go("courts")}else{view=null;draft=null;redraw()}}
   else if(d.court){const c=+d.court;if(S.courts[c]){view=c;draft=null}else{const n=(S.next[c]||[]).map(p=>S.sets[S.lastSet[p]]).filter(Boolean);if(n.length)board=(n.find(x=>x.court===c)||n[0]).id}redraw()}
   else if(d.half){if(!draft)return;draft.win=d.half;draft.pts=null;redraw()}
   else if(d.board){board=d.board;draw()}
@@ -305,7 +340,7 @@ $("nform").onsubmit=async e=>{e.preventDefault();const f=$("nfirst").value.trim(
   if(twin){ask(`${nm(twin)} is already on the list`,"Is that the same person?","Yes, same person",()=>{$("newp").close();$("nform").reset();checkIn(twin,other)},"No, someone else",()=>{$("nlast").focus();$("nlast").select();toast("Use the first two or three letters of the last name.")});return}
   const id="p"+rid(),rec={name,level:document.querySelector("[name=lv]:checked").value};joined=Date.now();added={id,rec};if(!await act(()=>store.put("players/"+id,rec)))return;$("newp").close();$("nform").reset();checkIn(id,other)};
 function route(){const h=location.hash.slice(1);if(TABS.includes(h)&&h!==tab)go(h);else draw()}
-addEventListener("hashchange",route);
+addEventListener("hashchange",route);DRAG.on($("main"),moveTo);
 let hid=0;document.addEventListener("visibilitychange",()=>{if(document.hidden)hid=Date.now();else if(hid&&Date.now()-hid>36e5&&store&&store.kind==="firebase")location.reload()});   // a tab left open since last week starts fresh, so every phone runs the same version
 
 /* ---- start ---- */
